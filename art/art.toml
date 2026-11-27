@@ -1,0 +1,113 @@
+# Source of every generated picture: which pack tiles become which atlas, sprite sheet or HUD part.
+# tools/mkart.js paints the atlases on the geometry of geom/view.toml (build/geom/crypt112.geom.json) into build/art/.
+# Tiling: nx x ny tiles per cell face (walls), per cell (floor, ceiling). Coordinates are normalised per cell, so tiles
+# meet the cell edges at every depth (the Westwood planes are not linear in Z).
+
+# ---------------------------------------------------------------- wall styles (front = face seen head-on, side = flank)
+# A style without side is front-only (doors, stairs, levers in a wall: their flanks are never seen in a corridor).
+
+[wall.crypt]
+front = { tile = "walls-12", nx = 2, ny = 2 }
+side  = { tile = "walls-12", nx = 2, ny = 2 }
+
+[wall.crypt_door]
+front = { tile = "walls-13", nx = 1, ny = 1 }
+
+[wall.crypt_arch]                   # open door: the opening is transparent (style not OCCLUDING)
+front = { tile = "walls-14", nx = 1, ny = 1 }
+
+[wall.stairs_down]
+front = { tile = "cave-5", nx = 1, ny = 1 }
+
+[wall.stairs_up]
+front = { tile = "cave-6", nx = 1, ny = 1 }
+
+[wall.gate]                         # iron bars in front of a niche (transparent between the bars)
+front = { tile = "cave-4", nx = 1, ny = 1 }
+
+[wall.lever]                        # crypt wall with a lever on it
+front = { tile = "walls-12", nx = 2, ny = 2, decal = "mechanics-6", decal_scale = 0.5 }
+
+[wall.cave]
+front = { tile = "cave-0", nx = 1, ny = 1 }
+side  = { tile = "cave-1", nx = 1, ny = 1 }
+
+[wall.crystal]
+front = { tile = "walls-18", nx = 2, ny = 2 }
+side  = { tile = "walls-18", nx = 2, ny = 2 }
+
+[wall.crystal_arch]
+front = { tile = "walls-19", nx = 1, ny = 1 }
+
+[wall.shrine]
+front = { tile = "walls-21", nx = 2, ny = 2 }
+side  = { tile = "walls-21", nx = 2, ny = 2 }
+
+[wall.shrine_door]
+front = { tile = "walls-22", nx = 1, ny = 1 }
+
+# ---------------------------------------------------------------- floors and ceilings
+[floor.crypt]
+tile = "floors-1"
+n    = 2
+band = 0                            # colour of the far bands (beyond the textured cells)
+
+[floor.cave]
+tile = "cave-14"
+n    = 2
+band = 0
+
+[floor.shrine]
+tile = "floors-12"
+n    = 2
+band = 0
+
+[ceil.crypt]
+tile = "ceiling-2"
+n    = 2
+band = 0
+
+[ceil.cave]
+tile = "cave-11"
+n    = 2
+band = 0
+
+[ceil.shrine]
+tile = "ceiling-1"
+n    = 2
+band = 0
+
+# ---------------------------------------------------------------- sprites: 4 phases = idle, idle 2, attack, hurt
+[sprite.skeleton]
+tiles = ["monsters2-72", "monsters2-73", "monsters2-74", "monsters2-75"]
+scale = 4
+
+[sprite.slime]
+tiles = ["monsters2-0", "monsters2-1", "monsters2-2", "monsters2-3"]
+scale = 4
+
+[sprite.spider]
+tiles = ["monsters-8", "monsters-9", "monsters-10", "monsters-11"]
+scale = 4
+
+[sprite.wisp]
+tiles = ["monsters2-116", "monsters2-117", "monsters2-118", "monsters2-119"]
+scale = 4
+lift  = 10                          # floats: foot point below the picture
+
+[sprite.demon]
+tiles = ["monsters-4", "monsters-5", "monsters-6", "monsters-7"]
+scale = 5
+
+# items (one phase; ITEMPH animates all items together, so items do not animate)
+[sprite.key]
+tiles = ["keys-0"]
+scale = 2
+
+[sprite.potion]
+tiles = ["potions-1"]
+scale = 2
+
+[sprite.crystal]
+tiles = ["trinkets-6"]
+scale = 2

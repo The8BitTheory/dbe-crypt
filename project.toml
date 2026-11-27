@@ -1,0 +1,36 @@
+# Crystal Crypt: project file read by tools/build.js (the DBE has no generic project build; see GAPS.md).
+[project]
+name     = "crystal crypt"
+disk     = "crystal crypt"
+geom     = "geom/view.toml"
+program  = "game/crypt.bas"
+
+# VRAM: chunky screen 160 x 100 at 0 (attributes), pool from 9600 to the bitmap at 46335.
+# The font sits at the start of the pool and stays; level assets are packed behind it and replaced per level.
+pool     = [9600, 46335]
+vrl_buf  = 0x9000           # VRL files are loaded to bank 0 here (RXV source = +5)
+vrl_max  = 12288            # largest VRL chunk (bank 0 $9000-$BFFF); bigger texture VRLs are split
+prog_end = 0x9000           # program (interpreted or compiled) must end below the VRL buffer
+far_fill = 0x00             # BGSET far-view fill
+
+# Global sprite set numbers (SPRITESET X): monster type t (map event param) uses set t - 1.
+[sets]
+skeleton = 0
+slime    = 1
+spider   = 2
+wisp     = 3
+demon    = 4
+key      = 5
+potion   = 6
+crystal  = 7
+
+# Items of the map content layer -> sprite set (ITEMSET)
+[items]
+"1" = "key"
+"2" = "potion"
+"3" = "crystal"
+
+[[level]]
+name    = "crypt"
+dir     = "levels/crypt"
+sprites = ["skeleton", "slime", "key", "potion"]

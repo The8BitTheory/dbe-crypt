@@ -1,0 +1,37 @@
+# Level 1, crypt. Wall styles (index + 1 = style number in the map): 1 crypt, 2 door, 3 arch (open door), 4 stairs down, 5 gate, 6 lever
+format  = "dbetex"
+version = 1
+
+[texset]
+name       = "walls"
+kind       = "wall"
+geom       = "../../build/geom/crypt112.geom.json"
+dvg        = "../../build/geom/crypt112.dvg"
+out        = "../../build/crypt"
+load       = 0x8000
+vrl_load   = 0x9000
+pool_bytes = 36735
+
+[[style]]
+name = "crypt"
+png  = "../../build/art/wall_crypt.png"
+
+[[style]]
+name = "crypt_door"
+png  = "../../build/art/wall_crypt_door.png"
+
+[[style]]
+name = "crypt_arch"
+png  = "../../build/art/wall_crypt_arch.png"
+
+[[style]]
+name = "stairs_down"
+png  = "../../build/art/wall_stairs_down.png"
+
+[[style]]
+name = "gate"
+png  = "../../build/art/wall_gate.png"
+
+[[style]]
+name = "lever"
+png  = "../../build/art/wall_lever.png"

@@ -1,0 +1,16 @@
+# Crystal Crypt: Westwood geometry 112 x 76 (EotB proportions 176 x 120 scaled), window top left of the
+# chunky screen 160 x 100 (column 2 = byte origin 1, row 2): party panel to the right, message log below.
+[viewport]
+preset   = "westwood"
+width_px = 112
+height   = 76
+origin   = 161
+stride   = 80
+depth    = 3
+
+[output]
+name       = "crypt112"
+dir        = "../build/geom"
+load       = 0xE800
+pool_bytes = 36735
+zoom       = 4

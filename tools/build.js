@@ -1,0 +1,343 @@
+#!/usr/bin/env node
+// Project build of Crystal Crypt (project.toml): geometry, art, per level textures/sprites/map, VRAM and bank 1
+// layout, generated BASIC DATA lines, program (interpreted or Blitz!), boot loader, disk.
+//
+// Usage: node tools/build.js [--no-disk] [--blitz] [--budget] [-q]
+//   build/files/      everything that goes onto the disk (CBM names)
+//   build/<level>/    tool outputs per level, scene.toml for `dbe view render` and the editors
+//   build/gen/        crypt-full.bas (program + generated DATA), layout.json, report.md
+//   build/crypt.d81   disk (interpreted), build/crypt-blitz.d81 with --blitz
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { join, dirname, relative } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import { lib, DBE, VDC } from './dbe.js';
+import { ROOT } from './pal.js';
+import * as art from './mkart.js';
+import * as hud from './mkhud.js';
+
+const G = await lib('core/geom.js');
+const T = await lib('core/tex.js');
+const S = await lib('core/spr.js');
+const V = await lib('core/view.js');
+const M = await lib('core/map.js');
+const VRL = await lib('core/vrl.js');
+const { parseToml } = await lib('core/io/toml.js');
+const { encodePng } = await lib('core/io/png.js');
+
+const B = join(ROOT, 'build');
+const F = join(B, 'files');
+const GEN = join(B, 'gen');
+const VERSION = readFileSync(join(DBE, 'VERSION'), 'utf8').trim();
+const h4 = (v) => '$' + v.toString(16).toUpperCase().padStart(4, '0');
+const rd = (p) => new Uint8Array(readFileSync(p));
+const fsResolve = (p) => { try { return rd(p); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
+
+export class BuildError extends Error {}
+
+function wr(p, data) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, data); }
+
+function sh(cmd, { quiet = false } = {}) {
+  const r = spawnSync(cmd[0], cmd.slice(1), { stdio: ['inherit', quiet ? 'ignore' : 'inherit', 'inherit'], encoding: 'utf8' });
+  if (r.error || r.status) throw new BuildError(`failed (${r.status}): ${cmd.join(' ')}`);
+  return r;
+}
+
+// bank 1 load addresses (DBE memory map); S2 sets are packed from $6000
+export const ADDR = { dmp: 0x4000, work: 0x5000, s2: 0x6000, s2_end: 0x8000, wall: 0x8000, dvg: 0xE800, floor: 0xEE00, ceil: 0xF600 };
+
+// ------------------------------------------------------------------ tool steps
+
+function buildGeom(P, log) {
+  const path = join(ROOT, P.project.geom);
+  const conf = G.parseConfig(parseToml(readFileSync(path)));
+  const outdir = join(dirname(path), conf.dir);
+  const res = G.generate(conf, conf.name);
+  for (const [rel, data] of Object.entries(res.files)) wr(join(outdir, rel), data);
+  log(`geometry ${conf.name}: ${res.geo.elements.length} elements -> ${relative(ROOT, outdir)}`);
+  return { json: join(outdir, `${conf.name}.geom.json`), dvg: join(outdir, `${conf.name}.dvg`), name: conf.name };
+}
+
+function buildTex(path, outdir, log, warn) {
+  const src = rd(path);
+  const r = T.buildTex(src, { path, resolve: fsResolve, out: outdir });
+  for (const [name, data] of Object.entries(r.files)) wr(join(outdir, name), data);
+  for (const p of r.previews) wr(join(outdir, p.name), encodePng(p.image));
+  r.warnings.forEach(warn);
+  log(`  ${r.conf.name}: ${r.ts.styles.length} styles, VRAM ${r.report.vram}, VRL ${r.report.vrl_bytes}, VMS bound ${r.report.vms_bound}/${T.VMS_BUFFER}`);
+  return { dts: r.files[`${r.conf.name}.dts`], vrl: r.files[`${r.conf.name}.vrl`], vram: r.report.vram };
+}
+
+/** sprite set from the generated sheet (build/art/spr_<name>.png/.json); TOML written for the record */
+function buildSprite(name, load, geom, outdir, log, warn) {
+  const boxes = JSON.parse(readFileSync(join(B, 'art', `spr_${name}.json`), 'utf8'));
+  const phases = boxes.length;
+  const toml = [
+    'format  = "dbespr"', 'version = 1', '', '[sprite]', `name      = "${name}"`,
+    `geom      = "${geom.json}"`, `dvg       = "${geom.dvg}"`, `out       = "${outdir}"`,
+    `load      = 0x${load.toString(16)}`, 'vrl_load  = 0x9000', 'angles    = 1', `phases    = ${phases}`,
+    'max_cores = 4', 'core_min  = 16', 'derive    = "nearest"', '',
+    '[source]', `png = "${join(B, 'art', `spr_${name}.png`)}"`, '',
+    ...boxes.flatMap((b) => ['[[image]]', `box   = [${b.box.join(', ')}]`, `foot  = [${b.foot.join(', ')}]`,
+      `phase = ${b.phase}`, 'angle = 0', 'depth = 1', '']),
+  ].join('\n');
+  const path = join(outdir, `${name}.spr.toml`);
+  wr(path, toml);
+  const r = S.buildSpr(new TextEncoder().encode(toml), { path, resolve: fsResolve, out: outdir });
+  for (const [n, v] of Object.entries(r.files)) wr(join(outdir, n), v);
+  r.report.warnings.forEach(warn);
+  const s2 = r.files[`${name}.s2`];
+  log(`  sprite ${name}: ${phases} phases, S2 ${s2.length - 2} bytes at ${h4(load)}, VRAM ${r.ss.u}`);
+  return { s2, vrl: r.files[`${name}.vrl`], vram: r.ss.u };
+}
+
+/** split a VRL file into chunks of at most max bytes (whole tokens); -> [{file, offset}] offsets in VRAM */
+export function splitVrl(file, max, load) {
+  const { stream } = VRL.unpackFile(file);
+  const toks = VRL.decodeTokens(stream).filter((t) => t.kind !== 'end');
+  const chunks = [];
+  let cur = [], size = 1, off = 0, start = 0;
+  const flush = () => {
+    const parts = cur.map((t) => stream.slice(t.offset, t.offset + (t.kind === 'lit' ? 1 + t.length : t.kind === 'run' ? 2 : t.kind === 'skip' ? 3 : 4)));
+    const s = new Uint8Array(parts.reduce((a, p) => a + p.length, 0) + 1);
+    let p = 0;
+    for (const x of parts) { s.set(x, p); p += x.length; }
+    chunks.push({ file: VRL.packFile(s, load), offset: start });
+    cur = []; size = 1; start = off;
+  };
+  for (const t of toks) {
+    const tl = t.kind === 'lit' ? 1 + t.length : t.kind === 'run' ? 2 : t.kind === 'skip' ? 3 : 4;
+    if (size + tl + 7 > max && cur.length) flush();
+    cur.push(t); size += tl; off += t.length;
+  }
+  if (cur.length) flush();
+  return chunks;
+}
+
+// ------------------------------------------------------------------ levels
+
+function buildLevel(P, li, lv, geom, poolStart, log, warn) {
+  const dir = join(ROOT, lv.dir), out = join(B, lv.name);
+  rmSync(out, { recursive: true, force: true });
+  log(`level ${li} ${lv.name}:`);
+  const tex = {};
+  for (const k of ['walls', 'floor', 'ceil']) tex[k] = buildTex(join(dir, `${k}.toml`), out, log, warn);
+  const spr = {};
+  let s2a = ADDR.s2;
+  for (const n of lv.sprites) {
+    spr[n] = buildSprite(n, s2a, geom, out, log, warn);
+    s2a += spr[n].s2.length - 2;
+    if (s2a > ADDR.s2_end) throw new BuildError(`level ${lv.name}: sprite sets end at ${h4(s2a)} > ${h4(ADDR.s2_end)}`);
+  }
+  const mt = readFileSync(join(dir, 'map.toml'));
+  const m = M.loadsToml(mt, join(dir, 'map.toml'));
+  M.warningsFor(m).forEach(warn);
+  const dmp = M.toDmp(m, ADDR.dmp);
+  M.checkBank1(ADDR.dmp, dmp.length - 2);
+  if (ADDR.work < ADDR.dmp + dmp.length - 2) throw new BuildError(`level ${lv.name}: DMP overlaps the working copy`);
+  if (ADDR.work + 2 * m.width * m.height > ADDR.s2) throw new BuildError(`level ${lv.name}: working copy too big`);
+
+  // disk files (CBM names: level digit + kind)
+  const files = {}, bank1 = [], vrls = [];
+  const name = (k) => `${li}${k}`;
+  files[name('.dmp')] = dmp; bank1.push(name('.dmp'));
+  for (const k of ['walls', 'floor', 'ceil']) { files[name(`${k}.dts`)] = tex[k].dts; bank1.push(name(`${k}.dts`)); }
+  for (const n of lv.sprites) { files[name(`${n}.s2`)] = spr[n].s2; bank1.push(name(`${n}.s2`)); }
+  let base = poolStart;
+  const bases = {};
+  const addVrl = (key, file, u) => {
+    bases[key] = base;
+    const chunks = splitVrl(file, P.project.vrl_max, P.project.vrl_buf);
+    chunks.forEach((c, i) => {
+      const fn = name(`${key}${i ? '.' + (i + 1) : ''}.vrl`);
+      files[fn] = c.file;
+      vrls.push([fn, base + c.offset]);
+    });
+    base += u;
+  };
+  for (const k of ['walls', 'floor', 'ceil']) addVrl(k, tex[k].vrl, tex[k].vram);
+  for (const n of lv.sprites) addVrl(n, spr[n].vrl, spr[n].vram);
+  if (base > P.project.pool[1]) throw new BuildError(`level ${lv.name}: VRAM pool end ${base} > ${P.project.pool[1]}`);
+  // setter calls F, X, Y, P0, P1, P2
+  const calls = [
+    [13, 0, 0, ADDR.wall, bases.walls, 0], [13, 1, 0, ADDR.floor, bases.floor, 0], [13, 2, 0, ADDR.ceil, bases.ceil, 0],
+  ];
+  const s2addr = {};
+  let a = ADDR.s2;
+  for (const n of lv.sprites) { s2addr[n] = a; a += spr[n].s2.length - 2; }
+  for (const [n, set] of Object.entries(P.sets)) {
+    calls.push(n in s2addr ? [9, set, 0, s2addr[n], bases[n], 0] : [9, set, 0, 0, 0, 0]);
+  }
+  calls.push([1, 1, 0, ADDR.dmp, ADDR.work, 0]);          // MAPINIT with automap, working copy
+  for (const [n, f] of Object.entries(files)) wr(join(F, n), f);
+
+  // scene for dbe view and the editors (built files, map TOML editable)
+  const sc = ['format  = "dbeview"', 'version = 1', '', '[scene]', `dvg     = "${relative(out, geom.dvg)}"`,
+    `map     = "${relative(out, join(dir, 'map.toml'))}"`, 'bgfill  = 0', `farfill = ${P.project.far_fill}`, ''];
+  for (const k of ['walls', 'floor', 'ceil']) sc.push(`[${k}]`, `dts = "${k}.dts"`, `vrl = "${k}.vrl"`, `base = ${bases[k]}`, '');
+  for (const n of lv.sprites) sc.push('[[sprites]]', `set = ${P.sets[n]}`, `s2  = "${n}.s2"`, `vrl = "${n}.vrl"`, `base = ${bases[n]}`, '');
+  sc.push('[items]');
+  for (const [it, n] of Object.entries(P.items)) sc.push(`"${it}" = ${P.sets[n]}`);
+  wr(join(out, 'scene.toml'), sc.join('\n') + '\n');
+
+  return { name: lv.name, files, bank1, vrls, calls, pool_end: base, map: { w: m.width, h: m.height } };
+}
+
+// ------------------------------------------------------------------ BASIC
+
+/** DATA lines 60000 ff.: global setup, then per level (RESTORE 60100 + 100 * (level - 1)) */
+export function dataLines(P, fixed, levels) {
+  const L = [];
+  const q = (s) => `"${s}"`;
+  L.push(`60000 data ${levels.length},${fixed.font_base},${fixed.hud_rows}`);
+  L.push(`60001 data ${fixed.calls.length}`);
+  fixed.calls.forEach((c, i) => L.push(`${60002 + i} data ${c.join(',')}`));
+  levels.forEach((lv, i) => {
+    const n0 = 60100 + 100 * i;
+    L.push(`${n0} data ${q(lv.name)},${lv.bank1.length},${lv.vrls.length},${lv.calls.length}`);
+    let n = n0 + 1;
+    for (const f of lv.bank1) L.push(`${n++} data ${q(f)}`);
+    for (const [f, a] of lv.vrls) L.push(`${n++} data ${q(f)},${a}`);
+    for (const c of lv.calls) L.push(`${n++} data ${c.join(',')}`);
+    if (n >= n0 + 100) throw new BuildError(`level ${lv.name}: more than 99 DATA lines`);
+  });
+  return L.join('\n') + '\n';
+}
+
+function tok(bas, prg, start = null) {
+  sh(['python3', '-B', join(VDC, 'test', 'bastok.py'), ...(start ? ['--start', start] : []), bas, prg]);
+}
+
+function findBlitzc() {
+  const p = process.env.BLITZC || join(homedir(), 'git', 'blitz-compiler', 'blitz128', 'blitzc', 'js', 'cli.js');
+  return existsSync(p) ? p : null;
+}
+
+function program(P, full, { compiled = false } = {}) {
+  const end = P.project.prog_end;
+  if (!compiled) {
+    const prg = join(GEN, 'crypt.prg');
+    tok(full, prg, '0x4001');
+    const size = statSync(prg).size - 2;
+    if (0x4001 + size > end) throw new BuildError(`program ends at ${h4(0x4001 + size)}, limit ${h4(end)}`);
+    return { prg, size };
+  }
+  const blitzc = findBlitzc();
+  if (!blitzc) throw new BuildError('Blitz! compiler not found (BLITZC)');
+  const prep = join(GEN, 'crypt-b.bas'), src = join(GEN, 'crypt-src.prg'), cdir = join(GEN, 'blitz');
+  sh(['python3', '-B', join(VDC, 'test', 'blitzprep.py'), full, prep]);
+  tok(prep, src);
+  rmSync(cdir, { recursive: true, force: true });
+  const c = spawnSync(process.execPath, [blitzc, src, cdir, '--name', 'CRYPT', '--runtime', process.env.BLITZ_RUNTIME || 'improved'], { encoding: 'utf8' });
+  const prg = join(cdir, 'c.prg');
+  if (c.status || !existsSync(prg)) throw new BuildError(`Blitz! rc ${c.status}: ${(c.stdout || '') + (c.stderr || '')}`);
+  const size = statSync(prg).size - 2;
+  if (0x4001 + size > end) throw new BuildError(`compiled program ends at ${h4(0x4001 + size)}, limit ${h4(end)}`);
+  return { prg, size };
+}
+
+function bootPrg(run) {
+  const text = readFileSync(join(VDC, 'boot', 'boot.bas'), 'utf8');
+  const bas = join(GEN, 'boot.bas');
+  writeFileSync(bas, text.split(/(?<=\n)/).map((l) => (l.startsWith('50 ') ? `50 RUN"${run}"\n` : l)).join(''));
+  const prg = join(GEN, 'boot.prg');
+  tok(bas, prg);
+  return prg;
+}
+
+function engineBuild() {
+  const [stub, lib_] = ['stub', 'lib'].map((e) => join(DBE, 'build', `dbe${VERSION}.${e}`));
+  const srcs = readdirSync(join(DBE, 'engine')).map((n) => join(DBE, 'engine', n));
+  const mt = (p) => statSync(p).mtimeMs;
+  if (![stub, lib_].every(existsSync) || Math.min(mt(stub), mt(lib_)) < Math.max(...srcs.map(mt))) {
+    sh(['sh', join(DBE, 'engine', 'build.sh')], { quiet: true });
+  }
+  return [stub, lib_];
+}
+
+function makeDisk(path, prog, boot, files, P) {
+  if (existsSync(path)) rmSync(path);
+  const kind = path.slice(path.lastIndexOf('.') + 1);
+  const [stub, lib_] = engineBuild();
+  const cmd = ['c1541', '-format', `${P.project.disk},cc`, kind, path,
+    '-write', boot, 'boot', '-write', join(VDC, 'vdcbasic3.bin'), 'vdcbasic3',
+    '-write', stub, `dbe${VERSION}.stub`, '-write', lib_, `dbe${VERSION}.lib`, '-write', prog, 'crypt'];
+  for (const n of Object.keys(files)) cmd.push('-write', join(F, n), n);
+  sh(cmd, { quiet: true });
+}
+
+// ------------------------------------------------------------------ budget (all views of every level)
+
+function budget(levels, log) {
+  let bad = 0;
+  for (const lv of levels) {
+    const sc0 = (V.loadScene(readFileSync(join(B, lv.name, 'scene.toml')), (n) => rd(join(B, lv.name, n)), join(B, lv.name, 'scene.toml')));
+    const m = sc0.dmp;
+    let views = 0, max = 0;
+    for (let c = 0; c < m.width * m.height; c++) {
+      if (m.tiles[m.cells[c]].flags & M.FLAGS.solid) continue;
+      for (let d = 0; d < 4; d++) {
+        const sc = sc0.copy(); sc.dmp = m.clone(); sc.pos = c; sc.dir = d;
+        const r = V.view(sc);
+        views++; max = Math.max(max, r.vcllen + r.vmslen);
+        if (r.a) { bad++; if (bad < 10) log(`  ${lv.name}: A=${r.a} at cell ${c % m.width},${Math.floor(c / m.width)} dir ${d}`); }
+      }
+    }
+    log(`budget ${lv.name}: ${views} views, list max ${max} bytes`);
+  }
+  return bad;
+}
+
+// ------------------------------------------------------------------ main
+
+export function build({ disk = true, blitz = false, doBudget = false, quiet = false } = {}) {
+  const log = quiet ? () => {} : (s) => console.log(s);
+  const warn = (w) => process.stderr.write(`warning: ${w}\n`);
+  const P = parseToml(readFileSync(join(ROOT, 'project.toml')));
+  rmSync(F, { recursive: true, force: true });
+  mkdirSync(F, { recursive: true }); mkdirSync(GEN, { recursive: true });
+  const geom = buildGeom(P, log);
+  art.main([geom.json]);
+  // fixed part: HUD (screen) and font (start of the pool); GEOMSET, POOLSET, ITEMSET, BUFSET
+  const H = hud.build(P);
+  for (const [n, f] of Object.entries(H.files)) wr(join(F, n), f);
+  wr(join(F, 'view.dvg'), rd(geom.dvg));
+  const poolStart = P.project.pool[0] + H.font_bytes;
+  const fixed = {
+    font_base: P.project.pool[0], hud_rows: H.rows, files: { ...H.files, 'view.dvg': rd(geom.dvg) },
+    calls: [[11, 0, 0, P.project.pool[0], P.project.pool[1], 0], [12, 0, 0, ADDR.dvg, 65535, 0],
+      [14, 0, 0, 0, 0, 0],
+      ...Object.entries(P.items).map(([it, n]) => [10, +it, P.sets[n] + 1, 0, 0, 0])],
+  };
+  const levels = P.level.map((lv, i) => buildLevel(P, i + 1, lv, geom, poolStart, log, warn));
+  const layout = { pool: P.project.pool, font: [P.project.pool[0], H.font_bytes], levels: levels.map((l) => ({ name: l.name, pool_end: l.pool_end, vrls: l.vrls, calls: l.calls, map: l.map })) };
+  wr(join(GEN, 'layout.json'), JSON.stringify(layout, null, 1));
+  for (const l of levels) log(`VRAM ${l.name}: pool ${poolStart}..${l.pool_end} of ${P.project.pool[1]} (free ${P.project.pool[1] - l.pool_end})`);
+  if (doBudget && budget(levels, log)) throw new BuildError('budget: views with A != 0');
+  const src = readFileSync(join(ROOT, P.project.program), 'utf8');
+  const full = join(GEN, 'crypt-full.bas');
+  writeFileSync(full, src + '\n' + dataLines(P, fixed, levels));
+  if (disk) {
+    const all = { ...fixed.files };
+    for (const l of levels) Object.assign(all, l.files);
+    const boot = bootPrg('CRYPT');
+    const p = program(P, full);
+    makeDisk(join(B, 'crypt.d81'), p.prg, boot, all, P);
+    log(`build/crypt.d81: program ${p.size} bytes (ends ${h4(0x4001 + p.size)}), ${Object.keys(all).length} data files`);
+    if (blitz) {
+      const c = program(P, full, { compiled: true });
+      makeDisk(join(B, 'crypt-blitz.d81'), c.prg, boot, all, P);
+      log(`build/crypt-blitz.d81: compiled ${c.size} bytes (ends ${h4(0x4001 + c.size)})`);
+    }
+  }
+  return { P, levels, fixed };
+}
+
+if (process.argv[1] && process.argv[1].endsWith('build.js')) {
+  const a = process.argv.slice(2);
+  try {
+    build({ disk: !a.includes('--no-disk'), blitz: a.includes('--blitz'), doBudget: a.includes('--budget'), quiet: a.includes('-q') });
+  } catch (e) {
+    if (e instanceof BuildError) { console.error(e.message); process.exitCode = 1; } else throw e;
+  }
+}

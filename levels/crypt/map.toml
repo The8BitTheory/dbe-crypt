@@ -1,0 +1,126 @@
+format  = "dbemap"
+version = 1
+
+# Level 1: the Sunken Crypt (16 x 16).
+#   Start in the west corridor (1, 14) facing east. North of it the pillar hall (skeleton) with the LEVER in its
+#   dead-end alcove (6, 9). The lever opens the GATE (4, 1) of the ossuary (north-west, silver key, slime).
+#   The key opens the LOCKED DOOR (12, 4) in front of the STAIRS DOWN (12, 3). Optional: the plain door (14, 10)
+#   leads to the guard room in the south-east (slime, potion).
+# Wall styles (walls.toml): 1 crypt, 2 door, 3 arch (open door), 4 stairs down, 5 gate, 6 lever.
+# Tile order = tile index; crypt.bas uses the indices: 2/3 door, 4/5 open door, 6 stairs, 7 gate, 8 open gate,
+# 9 lever, 10 locked door.
+[map]
+name  = "crypt"
+start = [1, 14]
+dir   = "E"
+outside = "wall"
+
+[tiles.wall]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.corridor]
+floor   = 1
+ceiling = 1
+
+[tiles.door_ns]
+walls   = [2, 1, 2, 1]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "blocksight", "occluding", "door", "automap"]
+
+[tiles.door_we]
+walls   = [1, 2, 1, 2]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "blocksight", "occluding", "door", "automap"]
+
+[tiles.open_ns]
+walls   = [3, 1, 3, 1]
+floor   = 1
+ceiling = 1
+flags   = ["door", "content", "automap"]
+
+[tiles.open_we]
+walls   = [1, 3, 1, 3]
+floor   = 1
+ceiling = 1
+flags   = ["door", "content", "automap"]
+
+[tiles.stairs]
+walls = 4
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.gate_we]
+walls   = [1, 5, 1, 5]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "content", "automap"]
+
+[tiles.gate_open]               # bars raised: an arch
+walls   = [1, 3, 1, 3]
+floor   = 1
+ceiling = 1
+flags   = ["door", "content", "automap"]
+
+[tiles.lever_s]                 # lever on the south face
+walls = [1, 1, 6, 1]
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.locked_ns]               # looks like a door, opens only with the key
+walls   = [2, 1, 2, 1]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "blocksight", "occluding", "door", "automap"]
+
+[legend]
+"#" = "wall"
+"." = "corridor"
+"G" = "gate_we"
+"L" = "lever_s"
+">" = "stairs"
+"X" = "locked_ns"
+"D" = "door_ns"
+"k" = { tile = "corridor", item = 1 }
+"p" = { tile = "corridor", item = 2 }
+
+[layers]
+tiles = """
+################
+#k..G....#.....#
+#...#.##.#.###.#
+#...#.##.#.#>#.#
+#####.##.#.#X#.#
+#.......p#.#.#.#
+#.######.#.#.#.#
+#.#....#.....#.#
+#.#.##.#######.#
+#.#.##L#.......#
+#.#....#.#####D#
+#.####.#.#...#.#
+#......#.#.#.#.#
+####.###...#...#
+#....#######..p#
+################
+"""
+
+# Monsters: param = monster type (1 skeleton, 2 slime); crypt.bas reads them from the DMP event table
+[[events]]
+at    = [4, 7]
+type  = "enemy"
+param = 1
+
+[[events]]
+at    = [11, 9]
+type  = "enemy"
+param = 1
+
+[[events]]
+at    = [2, 2]
+type  = "enemy"
+param = 2
+
+[[events]]
+at    = [12, 12]
+type  = "enemy"
+param = 2
