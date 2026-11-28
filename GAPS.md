@@ -61,8 +61,9 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     per frame VCL (the VIEW list), VMP (compass, log), VMF with reps/step (HP/MP bars), VMC with reps/steps (log
     scroll, icons, dead portrait); at setup/level load VMW, VCS, RXV. VDCSYS loads to $1300, the DBE default VIEW
     buffer: moved to $1700-$1BFF (`project.toml` buffer, passed to BUFSET via levels.tab). Program lines must leave
-    room for the init line after line 0. Wired up (`blitz_vdcsys`, `CRYPT_VDCSYS=0/1`); the build stops at
-    `line 110: VMW is not supported` until the converter supports these commands or falls back to `::` for them.
+    room for the init line after line 0. Since blitzc 7f4deb9 (VMW, VCL, VMC/VMF with reps/steps, `::` fallback)
+    the game compiles with VDCSYS (`blitz_vdcsys`, `CRYPT_VDCSYS=0/1`); gain measured: -1.4 % per turn, -2.7 % per
+    step (docs/measurements.md).
 26. **VICE is not good enough for visual checks of the VDC, and VRAM renders hide display errors.** Two display
     bugs were invisible in the VRAM-based pictures: (a) with the 120-row setup of the DBE demo the bitmap ($0F)
     covers only 100 rows; rows 100-119 show the left colour of each attribute byte twice (garbled log text; fixed by
@@ -92,6 +93,6 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     cuts the differing rectangle of the straight-ahead fronts (depth 1-3) into opaque patches, the game copies the
     visible one into the buffer before the screen copy. Only straight ahead (s = 0); an engine feature would need
     more than the 282 bytes reserve of the lib.
-32. **Non-occluding flags on opaque tiles draw hidden things**: the gate tile lacked , so monsters behind
+32. **Non-occluding flags on opaque tiles draw hidden things**: the gate tile lacked `occluding`, so monsters behind
     the closed bars were drawn (and visible while the picture was built). dbemap could warn when all face images of a
     tile are occluding but the tile flag is missing.
