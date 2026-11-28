@@ -1,2 +1,232 @@
-# Crystal Crypt game program (not written yet)
-1 print"crystal crypt: not yet implemented":end
+# Crystal Crypt: EotB-like demo on the Dungeon Boring Engine 0.2 and VDC-BASIC v3 (RUN"BOOT" loads both).
+# Step-based: moving, attacking, casting, using and drinking take a turn, then the monsters act. Turning is free.
+# Keys: W/S forward/back, A/D sideways, Q/E turn, 1 Bram attacks, 2 Odo casts a spark (range 3, 2 MP),
+#       SPACE use (door, lever, stairs, shrine door), P drink a potion, R rest one turn, X quit.
+# tools/build.js appends DATA lines 60000 ff. (files, VRAM bases, setter calls per level) to this program.
+# Rules for Blitz! (blitzprep.py): no VDC-BASIC instruction directly after THEN/ELSE, no variables Q0-Q9.
+# Reserved names to avoid: ST, TI, DS, ER, EL and anything starting with a keyword.
+#
+# Screen (tools/mkhud.js): chunky 160 x 120 at VRAM 0, view x 2-113 y 2-77, cards right, log below the view.
+# Tile indices are the same in every level map: 0 wall, 1 corridor, 2/3 door, 4 stairs down, 5 gate, 6 lever,
+# 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal. Monster types (event param):
+# 1 skeleton, 2 slime, 3 spider, 4 wisp, 5 demon (sprite set = type - 1).
+1 poke 57,0:poke 58,64:clr:vb=4864:trap 9000
+2 if peek(dec("1c03"))<>dec("30") then print"needs vdc-basic v3 (run boot)":end
+3 fs=1:rem 1 = 2 mhz during view and vcl
+10 print"crystal crypt ...":bank 0
+20 bload"dbe0.2.stub",b0,u8:bload"dbe0.2.lib",b1,u8:if ds<>0 then 9100
+30 sys 3328:rreg a,x,y:if a<>0 or x<>3 then 9100
+# chunky mode 160 x 120 as in the DBE demo, VRAM cleared first
+100 rgo 28,24
+110 vmf 0,0,65535:vmw 65535,0
+120 disp 46335:attr 0
+130 rgw 0,127:rgw 4,159:rgw 6,120:rgw 7,133:rgw 9,1
+140 rgo 25,128
+150 rgw 36,0:rgw dec("1a"),dec("ff")
+160 vmf 46335,15,16000:vmf 62335,0,3200
+# fixed part: HUD picture, font + icon stash, geometry, buffer, pool, items (DATA 60000 ff.)
+200 restore 60000:read nl,fb,hr:sa=fb+1728
+210 bload"hud.vrl",b0,u8:rxv 36869,0
+220 bload"font.vrl",b0,u8:rxv 36869,fb
+230 bload"view.dvg",b1,u8:if ds<>0 then 9100
+240 vcs fb,3,6
+250 f=15:x=1:y=0:p0=4864:p1=7168:p2=0:gosub 9500:if a<>0 then 9100
+260 read n:for i=1 to n:read f,x,y,p0,p1,p2:gosub 9500:if a<>0 then 9100
+270 next
+# tables: directions, monster types (name, hp, damage low, damage span)
+300 dim dx(3),dy(3),mt(7),mc(7),mh(7),ma(7),tn$(5),th(5),tl(5),tr(5),hp(1),hm(1),nm$(1)
+310 restore 330:for i=0 to 3:read dx(i),dy(i):next
+320 for i=1 to 5:read tn$(i),th(i),tl(i),tr(i):next
+330 data 0,-1, 1,0, 0,1, -1,0
+340 data "skeleton",8,1,3, "slime",5,1,2, "spider",7,2,2, "wisp",4,2,3, "demon",30,3,4
+# party
+400 nm$(0)="bram":nm$(1)="odo":hm(0)=30:hm(1)=16:hp(0)=30:hp(1)=16:mm=12:mp=12
+410 ky=0:cr=0:po=1:tc=0:lv=1
+420 for k=0 to 1:vmp (30+38*k)*80+60,nm$(k):next
+430 gosub 5000:gosub 5100:gosub 5200
+500 gosub 7000
+510 t$="the crypt is cold.":gosub 6000
+520 gosub 3000
+# main loop: one key, maybe one turn ($0BFF = 1 marks the prompt for tools/vice_play.js, 2 the end prompt)
+2000 poke 208,0:poke 3071,1:getkey k$
+2010 ac=-1:if k$="w" then ac=0
+2020 if k$="s" then ac=1
+2030 if k$="a" then ac=2
+2040 if k$="d" then ac=3
+2050 if k$="q" then ac=4
+2060 if k$="e" then ac=5
+2070 if ac>=0 then 2200
+2080 if k$="1" then gosub 4000:goto 2500
+2090 if k$="2" then gosub 4100:goto 2500
+2100 if k$=" " then gosub 4300:goto 2500
+2110 if k$="p" then gosub 4500:goto 2500
+2120 if k$="r" then tu=1:goto 2500
+2130 if k$="x" then 8990
+2140 goto 2000
+# movement through MOVE (turning is free, a blocked step costs nothing)
+2200 sys 3331,3,ac,0:rreg a,x,y
+2210 pc=peek(3072)+256*peek(3073)
+2220 if ac=4 then dr=(dr+3) and 3:goto 2400
+2230 if ac=5 then dr=(dr+1) and 3:goto 2400
+2240 if x=0 then tu=1:gosub 4600:goto 2500
+2250 if x=2 then t$="something blocks.":gosub 6000:goto 2400
+2260 if ac<>0 then 2400
+2270 gosub 4200:if ct=4 then gosub 4400
+2400 gosub 3000:goto 2000
+# a turn passed: monsters act, regeneration, picture
+2500 if tu=0 then 2000
+2510 tu=0:tc=tc+1:gosub 3500
+2520 if tc-5*int(tc/5)=0 and mp<mm and hp(1)>0 then mp=mp+1:gosub 5100
+2530 if hp(0)<=0 and hp(1)<=0 then 8000
+2540 if wn then 8500
+2550 gosub 3000:goto 2000
+# picture: object list, VIEW, VCL, compass
+3000 n=0:for i=0 to 7:if mh(i)<=0 then 3020
+3010 b=3153+6*n:t=mc(i):hh=int(t/256):poke b,t-256*hh:poke b+1,hh:poke b+2,mt(i)-1:poke b+3,255:poke b+4,ma(i):poke b+5,4:n=n+1
+3020 next:poke 3152,n
+3030 if fs then fast
+3040 poke 3072,0:poke 3073,0:sys 3331,4,0,0:rreg a,x,y
+3050 vcl vb
+3060 if fs then slow
+3070 vmp 81*80+60,mid$("nesw",dr+1,1)
+3080 for i=0 to 7:if mh(i)>0 then ma(i)=tc and 1
+3090 next:return
+# monsters: adjacent -> attack, within 5 -> step towards the party
+3500 px=pc-w*int(pc/w):py=int(pc/w)
+3510 for i=0 to 7:if mh(i)<=0 then 3590
+3520 mx=mc(i)-w*int(mc(i)/w):my=int(mc(i)/w):ex=px-mx:ey=py-my:d=abs(ex)+abs(ey)
+3530 if d=1 then gosub 3600:goto 3590
+3540 if d>5 then 3590
+3550 sx=sgn(ex):sy=0:if abs(ey)>abs(ex) then sx=0:sy=sgn(ey)
+3560 c=mc(i)+sx+w*sy:gosub 3700:if ok then mc(i)=c:goto 3590
+3570 if sx<>0 then sx=0:sy=sgn(ey):goto 3580
+3575 sy=0:sx=sgn(ex)
+3580 if sx<>0 or sy<>0 then c=mc(i)+sx+w*sy:gosub 3700:if ok then mc(i)=c
+3590 next:return
+# monster i attacks: Bram in front takes 70 %
+3600 k=0:if hp(0)<=0 or (rnd(1)>0.7 and hp(1)>0) then k=1
+3610 dm=tl(mt(i))+int(rnd(1)*(tr(mt(i))+1)):ma(i)=2
+3620 hp(k)=hp(k)-dm:if hp(k)<0 then hp(k)=0
+3630 t$=tn$(mt(i))+" hits "+nm$(k)+str$(dm):gosub 6000
+3640 gosub 5000:if hp(k)=0 then t$=nm$(k)+" falls!":gosub 6000
+3650 return
+# can a monster enter cell c? (not solid, no other monster, not the party)
+3700 ok=0:if c=pc then return
+3710 for j=0 to 7:if mh(j)>0 and mc(j)=c then return
+3720 next:p0=c:gosub 9600:if (fl and 1)=0 then ok=1
+3730 return
+# Bram attacks the cell in front
+4000 if hp(0)<=0 then t$="bram is dead.":goto 6000
+4010 tu=1:gosub 4200:gosub 4800
+4020 if mi<0 then t$="bram swings.":goto 6000
+4030 dm=2+int(rnd(1)*5):goto 4900
+# Odo casts a spark along the view, range 3
+4100 if hp(1)<=0 then t$="odo is dead.":goto 6000
+4110 if mp<2 then t$="odo needs rest.":goto 6000
+4120 tu=1:mp=mp-2:gosub 5100:c=pc
+4130 for r=1 to 3:c=c+dx(dr)+w*dy(dr):fc=c:gosub 4800:if mi>=0 then r=3:goto 4150
+4140 p0=c:gosub 9600:if fl and 1 then r=3
+4150 next:if mi<0 then t$="the spark fizzles.":goto 6000
+4160 dm=3+int(rnd(1)*5):goto 4900
+# front cell fc and its tile ct
+4200 fc=pc+dx(dr)+w*dy(dr):p0=fc:gosub 9600:ct=x:return
+# use: door, locked door, lever, stairs, shrine door
+4300 gosub 4200
+4310 if ct=2 or ct=3 then x=1:gosub 9700:t$="the door opens.":tu=1:goto 6000
+4320 if ct=7 and ky=0 then t$="it is locked.":goto 6000
+4330 if ct=7 then ky=ky-1:gosub 5200:x=1:gosub 9700:t$="the key turns.":tu=1:goto 6000
+4340 if ct=6 then gosub 4700:tu=1:return
+4350 if ct=8 and cr=0 then t$="a crystal socket.":goto 6000
+4360 if ct=8 then x=1:gosub 9700:t$="the shrine opens!":tu=1:goto 6000
+4370 if ct=4 then 4400
+4380 t$="nothing happens.":goto 6000
+# stairs down: next level
+4400 if lv>=nl then t$="no way down yet.":goto 6000
+4410 lv=lv+1:gosub 7000:t$="you descend...":goto 6000
+# potion: heals the weaker one
+4500 if po=0 then t$="no potions.":goto 6000
+4510 k=0:if hp(1)>0 and (hp(1)/hm(1)<hp(0)/hm(0) or hp(0)<=0) then k=1
+4520 if hp(k)<=0 then t$="too late.":goto 6000
+4530 po=po-1:hp(k)=hp(k)+12:if hp(k)>hm(k) then hp(k)=hm(k)
+4540 t$=nm$(k)+" drinks.":gosub 6000:gosub 5000:gosub 5200:tu=1:return
+# pick up the item in the party's cell
+4600 p0=pc:gosub 9600:it=y and 63:if it=0 then return
+4610 p0=pc:x=y and 192:gosub 9800
+4620 if it=1 then ky=ky+1:t$="found a key."
+4630 if it=2 then po=po+1:t$="found a potion."
+4640 if it=3 then cr=1:t$="the blue crystal!"
+4650 gosub 6000:goto 5200
+# lever: every gate of the level (tile 5 in the DMP tile layer) opens
+4700 t$="click.":gosub 6000:n=0
+4710 for c=0 to w*h-1:bank 1:g=peek(16408+c):bank 0:if g=5 then fc=c:x=1:gosub 9700:n=n+1
+4720 next:if n then t$="a gate grinds open.":goto 6000
+4730 return
+# monster in cell fc -> mi (-1 = none)
+4800 mi=-1:for j=0 to 7:if mh(j)>0 and mc(j)=fc then mi=j
+4810 next:return
+# monster mi takes dm
+4900 mh(mi)=mh(mi)-dm:ma(mi)=3
+4910 t$=tn$(mt(mi))+" takes"+str$(dm):gosub 6000
+4920 if mh(mi)>0 then return
+4930 t$=tn$(mt(mi))+" is slain.":gosub 6000:if mt(mi)=5 then wn=1
+4940 mh(mi)=0:return
+# HP bars (24 rows, filled from the bottom), dead portrait. VMF/VMC with reps 0 means 256: never pass 0
+5000 for j=0 to 1:f=int(24*hp(j)/hm(j)):a=(4+38*j)*80+73
+5010 if f<24 then gosub 5040
+5015 if f>0 then gosub 5050
+5020 if hp(j)<=0 then gosub 5060
+5030 next:return
+5040 vmf a,136,2,24-f,80:return
+5050 vmf a+(24-f)*80,153,2,f,80:return
+5060 vmc sa+216,(4+38*j)*80+60,12,24,80:return
+5100 f=int(24*mp/mm):a=42*80+76:if f<24 then gosub 5140
+5105 if f>0 then gosub 5150
+5110 return
+5140 vmf a,34,2,24-f,80:return
+5150 vmf a+(24-f)*80,51,2,f,80:return
+# inventory icons and potion count
+5200 a=89*80+60:if ky then gosub 5250
+5210 if ky=0 then gosub 5260
+5220 a=89*80+67:if cr then gosub 5270
+5230 a=89*80+73:vmc sa+144,a,6,12,80:vmp 103*80+74,mid$(str$(po),2,1)
+5240 return
+5250 vmc sa,a,6,12,80:return
+5260 vmf a,0,6,12,80:return
+5270 vmc sa+72,a,6,12,80:return
+# log: scroll 6 rows up, print t$ in the last line (18 characters)
+6000 vmc 87*80+2,81*80+2,54,30,80,80
+6010 vmf 111*80+2,0,54,6,80
+6020 vmp 111*80+2,left$(t$,18):return
+# load level lv: DATA 60100 + 100 * (lv - 1): files to bank 1, VRL chunks into VRAM, setter calls, monsters
+7000 on lv goto 7001,7002,7003
+7001 restore 60100:goto 7010
+7002 restore 60200:goto 7010
+7003 restore 60300
+7010 read n$,nb,nv,nc
+7020 for i=1 to nb:read f$:bload(f$),b1,u8:next
+7030 for i=1 to nv:read f$,v:bload(f$),b0,u8:rxv 36869,v:next
+7040 if ds<>0 then 9100
+7050 for i=1 to nc:read f,x,y,p0,p1,p2:gosub 9500:if a<>0 then 9100
+7060 next:w=x:h=y:pc=peek(3072)+256*peek(3073):dr=peek(3074)
+7070 for i=0 to 7:mh(i)=0:next:n=0:bank 1
+7080 ne=peek(16390)+256*peek(16391):eo=16384+peek(16402)+256*peek(16403)
+7090 for i=0 to ne-1:a=eo+4*i:if peek(a+2)=1 and n<8 then gosub 7150
+7100 next:bank 0:return
+7150 mc(n)=peek(a)+256*peek(a+1):mt(n)=peek(a+3):mh(n)=th(mt(n)):ma(n)=0:n=n+1:return
+# end
+8000 t$="the party has fallen.":gosub 6000:goto 8900
+8500 t$="the crypt is free.":gosub 6000:t$="victory!":gosub 6000
+8900 poke 208,0:poke 3071,2:getkey k$
+8990 slow:graphic 0:end
+9000 trap:slow:graphic 0:print"?error";er;"in line";el:end
+9100 trap:slow:graphic 0:print"load or setup error, ds=";ds;" a=";a:end
+# engine call F, X, Y with P0-P2 in the parameter block
+9500 poke 3072,p0-256*int(p0/256):poke 3073,int(p0/256):poke 3074,p1-256*int(p1/256):poke 3075,int(p1/256)
+9505 poke 3076,p2-256*int(p2/256):poke 3077,int(p2/256)
+9510 sys 3331,f,x,y:rreg a,x,y:return
+# CELL p0 -> x tile, y content, fl flags
+9600 poke 3072,p0-256*int(p0/256):poke 3073,int(p0/256):sys 3331,5,0,0:rreg a,x,y:fl=peek(3074):return
+# SETCELL fc, x
+9700 poke 3072,fc-256*int(fc/256):poke 3073,int(fc/256):sys 3331,6,x,0:return
+# SETITEM p0, x
+9800 poke 3072,p0-256*int(p0/256):poke 3073,int(p0/256):sys 3331,16,x,0:return

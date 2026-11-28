@@ -2,7 +2,7 @@
 // Project build of Crystal Crypt (project.toml): geometry, art, per level textures/sprites/map, VRAM and bank 1
 // layout, generated BASIC DATA lines, program (interpreted or Blitz!), boot loader, disk.
 //
-// Usage: node tools/build.js [--no-disk] [--blitz] [--budget] [-q]
+// Usage: node tools/build.js [--no-disk] [--blitz] [--budget] [--test] [-q]   (--test: without TRAP, for vice_play.js)
 //   build/files/      everything that goes onto the disk (CBM names)
 //   build/<level>/    tool outputs per level, scene.toml for `dbe view render` and the editors
 //   build/gen/        crypt-full.bas (program + generated DATA), layout.json, report.md
@@ -290,9 +290,13 @@ function budget(levels, log) {
 
 // ------------------------------------------------------------------ main
 
-export function build({ disk = true, blitz = false, doBudget = false, quiet = false } = {}) {
+export function build({ disk = true, blitz = false, doBudget = false, quiet = false, test = false } = {}) {
   const log = quiet ? () => {} : (s) => console.log(s);
-  const warn = (w) => process.stderr.write(`warning: ${w}\n`);
+  const quietW = { 'without image': 0, 'derived from depth': 0 };
+  const warn = (w) => {
+    const k = Object.keys(quietW).find((x) => w.includes(x));
+    if (k) quietW[k]++; else process.stderr.write(`warning: ${w}\n`);
+  };
   const P = parseToml(readFileSync(join(ROOT, 'project.toml')));
   rmSync(F, { recursive: true, force: true });
   mkdirSync(F, { recursive: true }); mkdirSync(GEN, { recursive: true });
@@ -311,11 +315,13 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
       ...Object.entries(P.items).map(([it, n]) => [10, +it, P.sets[n] + 1, 0, 0, 0])],
   };
   const levels = P.level.map((lv, i) => buildLevel(P, i + 1, lv, geom, poolStart, log, warn));
+  log(`(intended: ${quietW['without image']} empty images, ${quietW['derived from depth']} derived sprite depths)`);
   const layout = { pool: P.project.pool, font: [P.project.pool[0], H.font_bytes], levels: levels.map((l) => ({ name: l.name, pool_end: l.pool_end, vrls: l.vrls, calls: l.calls, map: l.map })) };
   wr(join(GEN, 'layout.json'), JSON.stringify(layout, null, 1));
   for (const l of levels) log(`VRAM ${l.name}: pool ${poolStart}..${l.pool_end} of ${P.project.pool[1]} (free ${P.project.pool[1] - l.pool_end})`);
   if (doBudget && budget(levels, log)) throw new BuildError('budget: views with A != 0');
-  const src = readFileSync(join(ROOT, P.project.program), 'utf8');
+  let src = readFileSync(join(ROOT, P.project.program), 'utf8');
+  if (test) src = src.replace(':trap 9000', '');      // errors reach the BASIC error vector (tools/vice_play.js)
   const full = join(GEN, 'crypt-full.bas');
   writeFileSync(full, src + '\n' + dataLines(P, fixed, levels));
   if (disk) {
@@ -337,7 +343,7 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
 if (process.argv[1] && process.argv[1].endsWith('build.js')) {
   const a = process.argv.slice(2);
   try {
-    build({ disk: !a.includes('--no-disk'), blitz: a.includes('--blitz'), doBudget: a.includes('--budget'), quiet: a.includes('-q') });
+    build({ disk: !a.includes('--no-disk'), blitz: a.includes('--blitz'), doBudget: a.includes('--budget'), quiet: a.includes('-q'), test: a.includes('--test') });
   } catch (e) {
     if (e instanceof BuildError) { console.error(e.message); process.exitCode = 1; } else throw e;
   }

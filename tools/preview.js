@@ -17,7 +17,7 @@ const scenePath = join(B, level, 'scene.toml');
 const sc0 = V.loadScene(readFileSync(scenePath), (n) => new Uint8Array(readFileSync(join(B, level, n))), scenePath);
 const hud = decodeImage(new Uint8Array(readFileSync(join(B, 'gen', 'hud.png'))));
 const DIRS = 'NESW';
-const Z = 3, SW = 160 * Z, SH = 100 * Z, GAP = 6;
+const Z = 3, SW = 160 * Z, SH = 120 * Z, GAP = 6;
 const img = { width: SW, height: shots.length * (SH + GAP), rgba: new Uint8Array(SW * shots.length * (SH + GAP) * 4) };
 shots.forEach((shot, k) => {
   const [view, ...objs] = shot.split('+');
@@ -31,7 +31,7 @@ shots.forEach((shot, k) => {
   });
   const [vram] = V.renderView(sc, null);
   const g = sc.dvg, gw = g.vw * 2, gh = g.vh, ox = 2, oy = 2;    // view window at (2, 2) of the screen
-  for (let yy = 0; yy < 100; yy++) for (let xx = 0; xx < 160; xx++) {
+  for (let yy = 0; yy < 120; yy++) for (let xx = 0; xx < 160; xx++) {
     let c = hud.rgba.subarray(4 * (yy * 160 + xx), 4 * (yy * 160 + xx) + 4);
     if (xx >= ox && xx < ox + gw && yy >= oy && yy < oy + gh) {
       const b = vram[(sc.ap + g.origin + (yy - oy) * g.stride + ((xx - ox) >> 1)) & 0xFFFF];
