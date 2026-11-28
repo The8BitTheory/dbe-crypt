@@ -36,7 +36,7 @@
 260 n=peek(ta+4):tp=ta+7+2*nl:for i=1 to n:gosub 7200:gosub 9500:if a<>0 then 9100
 270 next
 # tables: directions, monster types (name, hp, damage low, damage span)
-300 dim dx(3),dy(3),mt(7),mc(7),mh(7),ma(7),tn$(5),th(5),tl(5),tr(5),hp(1),hm(1),nm$(1)
+300 dim dx(3),dy(3),mt(7),mc(7),mh(7),ma(7),tn$(5),th(5),tl(5),tr(5),hp(1),hm(1),nm$(1),hf(1)
 310 restore 330:for i=0 to 3:read dx(i),dy(i):next
 320 for i=1 to 5:read tn$(i),th(i),tl(i),tr(i):next
 330 data 0,-1, 1,0, 0,1, -1,0
@@ -77,7 +77,8 @@
 2400 gosub 3000:goto 2000
 # a turn passed: monsters act, regeneration, picture
 2500 if tu=0 then 2000
-2510 tu=0:tc=tc+1:gosub 3500
+2510 tu=0:tc=tc+1:for j=0 to 1:if hf(j) then gosub 5350
+2515 next:gosub 3500
 2520 if tc-5*int(tc/5)=0 and mp<mm and hp(1)>0 then mp=mp+1:gosub 5100
 2530 if hp(0)<=0 and hp(1)<=0 then 8000
 2540 if wn then 8500
@@ -112,6 +113,7 @@
 3600 k=0:if hp(0)<=0 or (rnd(1)>0.7 and hp(1)>0) then k=1
 3610 dm=tl(mt(i))+int(rnd(1)*(tr(mt(i))+1)):ma(i)=2
 3620 hp(k)=hp(k)-dm:if hp(k)<0 then hp(k)=0
+3625 gosub 5300
 3630 t$=tn$(mt(i))+" hits "+nm$(k)+str$(dm):gosub 6000
 3640 gosub 5000:if hp(k)=0 then t$=nm$(k)+" falls!":gosub 6000
 3650 return
@@ -169,12 +171,12 @@
 # monster in cell fc -> mi (-1 = none)
 4800 mi=-1:for j=0 to 7:if mh(j)>0 and mc(j)=fc then mi=j
 4810 next:return
-# monster mi takes dm
+# monster mi takes dm; the picture is drawn at once (hurt phase 3, or the monster gone)
 4900 mh(mi)=mh(mi)-dm:ma(mi)=3
 4910 t$=tn$(mt(mi))+" takes"+str$(dm):gosub 6000
-4920 if mh(mi)>0 then return
+4920 if mh(mi)>0 then gosub 3000:return
 4930 t$=tn$(mt(mi))+" is slain.":gosub 6000:if mt(mi)=5 then wn=1
-4940 mh(mi)=0:return
+4940 mh(mi)=0:gosub 3000:return
 # teleport: event ev of the new position (DMP event table in bank 1) with type 2 -> other cell of the same group
 4950 if ev=65535 then return
 4960 bank 1:eo=16384+peek(16402)+256*peek(16403):ne=peek(16390)+256*peek(16391):a=eo+4*ev
@@ -198,6 +200,9 @@
 5110 return
 5140 vmf a,0,2,48-f,80:return
 5150 vmf a+(48-f)*80,255,2,f,80:return
+# hit feedback: the name row of the card turns red with the damage for one turn (attributes ink 9), then back
+5300 vmf (31+38*k)*80+59,9,20,4,80:vmp bm+(62+76*k)*80+60,left$(nm$(k)+" -"+mid$(str$(dm),2)+"     ",10):hf(k)=1:return
+5350 vmf (31+38*j)*80+59,15,20,4,80:vmp bm+(62+76*j)*80+60,left$(nm$(j)+"          ",10):hf(j)=0:return
 # inventory icons 24 x 24 (stash: bitmap 6 x 24, attributes 6 x 12) and potion count
 5200 a=60:if ky then gosub 5250
 5210 if ky=0 then gosub 5260

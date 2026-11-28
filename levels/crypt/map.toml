@@ -9,7 +9,7 @@ version = 1
 # Wall styles (walls.toml): 1 crypt, 2 door, 3 stairs down, 4 gate. Opened doors and the raised gate
 # become plain corridor (the door slides into the ceiling, as in EotB).
 # Tile order = tile index; crypt.bas uses the indices: 1 corridor, 2/3 door, 4 stairs, 5 gate, 7 locked door
-# (6 was the lever wall, kept as a plain wall so that the indices stay the same in every map).
+# 6 lever floor (solid, item 4 on it).
 [map]
 name  = "crypt"
 start = [1, 14]
@@ -46,9 +46,10 @@ floor   = 1
 ceiling = 1
 flags   = ["solid", "content", "automap"]
 
-[tiles.unused_lever]
-walls = 1
-flags = ["solid", "blocksight", "occluding", "automap"]
+[tiles.lever]                   # floor with the lever item (4): solid, so the party stands in front of it
+floor   = 1
+ceiling = 1
+flags   = ["solid"]
 
 [tiles.locked_ns]               # looks like a door, opens only with the key
 walls   = [2, 1, 2, 1]
@@ -65,7 +66,7 @@ flags   = ["solid", "blocksight", "occluding", "door", "automap"]
 "D" = "door_ns"
 "k" = { tile = "corridor", item = 1 }
 "p" = { tile = "corridor", item = 2 }
-"l" = { tile = "corridor", item = 4 }
+"l" = { tile = "lever", item = 4 }
 
 [layers]
 tiles = """
