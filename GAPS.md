@@ -55,3 +55,10 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     costs ~20 k because Blitz! hands it to the interpreter; HUD updates are expensive.
 24. **No HUD/UI layer**: bars, icons, log scrolling, text are hand-written VMF/VMC/VMP with hard-coded addresses
     shared between mkhud.js and crypt.bas by convention only.
+25. **blitzc --vdcsys (VDC-BASIC as USR/SYS) does not cover what a DBE game uses.** Supported: VDL VMC VMF SYN RGW
+    RGO RGA RGD RST DISP ATTR VDM VDR, VMC/VMF only with 3 parameters; anything else is an error. crypt.bas also needs
+    per frame VCL (the VIEW list), VMP (compass, log), VMF with reps/step (HP/MP bars), VMC with reps/steps (log
+    scroll, icons, dead portrait); at setup/level load VMW, VCS, RXV. VDCSYS loads to $1300, the DBE default VIEW
+    buffer: moved to $1700-$1BFF (`project.toml` buffer, passed to BUFSET via levels.tab). Program lines must leave
+    room for the init line after line 0. Wired up (`blitz_vdcsys`, `CRYPT_VDCSYS=0/1`); the build stops at
+    `line 110: VMW is not supported` until the converter supports these commands or falls back to `::` for them.

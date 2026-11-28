@@ -185,7 +185,7 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
 
   // scene for dbe view and the editors (built files, map TOML editable)
   const sc = ['format  = "dbeview"', 'version = 1', '', '[scene]', `dvg     = "${relative(out, geom.dvg)}"`,
-    `map     = "${relative(out, join(dir, 'map.toml'))}"`, 'bgfill  = 0', `farfill = ${P.project.far_fill}`, ''];
+    `map     = "${relative(out, join(dir, 'map.toml'))}"`, 'bgfill  = 0', `buf     = [${P.project.buffer.join(', ')}]`, `farfill = ${P.project.far_fill}`, ''];
   for (const k of ['walls', 'floor', 'ceil']) sc.push(`[${k}]`, `dts = "${k}.dts"`, `vrl = "${k}.vrl"`, `base = ${bases[k]}`, '');
   if (bg) sc.push('[background]', `dbg = "${bg.name}.dbg"`, `vrl = "${bg.name}.vrl"`, `base = ${bases.bg}`, '');
   for (const n of lv.sprites) sc.push('[[sprites]]', `set = ${P.sets[n]}`, `s2  = "${n}.s2"`, `vrl = "${n}.vrl"`, `base = ${bases[n]}`, '');
@@ -199,15 +199,15 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
 // ------------------------------------------------------------------ BASIC
 
 /** Level table levels.tab (bank 0 at P.project.tab, read by crypt.bas with PEEK; replaces DATA lines, which cost
- *  2 KB in the compiled program). Layout: nl, font base (word), HUD rows, number of fixed calls, nl words offset of
- *  the level blocks, fixed calls; level block: nb, nv, nc, nb names (length + PETSCII), nv (name, VRAM base word),
+ *  2 KB in the compiled program). Layout: nl, font base (word), HUD rows, number of fixed calls, VIEW buffer start
+ *  (word, VCL address VB), nl words offset of the level blocks, fixed calls (BUFSET first); level block: nb, nv, nc, nb names (length + PETSCII), nv (name, VRAM base word),
  *  nc calls. A call is 9 bytes: F, X, Y, P0, P1, P2 (words). */
 export function levelTable(P, fixed, levels) {
   const out = [];
   const w = (v) => out.push(v & 255, (v >> 8) & 255);
   const nm = (s) => { out.push(s.length); for (const ch of s.toUpperCase()) out.push(ch.charCodeAt(0)); };
   const call = (c) => { out.push(c[0], c[1], c[2]); w(c[3]); w(c[4]); w(c[5]); };
-  out.push(levels.length); w(fixed.font_base); out.push(fixed.hud_rows, fixed.calls.length);
+  out.push(levels.length); w(fixed.font_base); out.push(fixed.hud_rows, fixed.calls.length); w(P.project.buffer[0]);
   const ofs = out.length;
   levels.forEach(() => w(0));
   fixed.calls.forEach(call);
@@ -247,12 +247,14 @@ function program(P, full, { compiled = false } = {}) {
   sh(['python3', '-B', join(VDC, 'test', 'blitzprep.py'), full, prep]);
   tok(prep, src);
   rmSync(cdir, { recursive: true, force: true });
-  const c = spawnSync(process.execPath, [blitzc, src, cdir, '--name', 'CRYPT', '--runtime', process.env.BLITZ_RUNTIME || P.project.blitz_runtime || 'improved'], { encoding: 'utf8' });
+  const vdcsys = process.env.CRYPT_VDCSYS !== undefined ? process.env.CRYPT_VDCSYS === '1' : !!P.project.blitz_vdcsys;
+  const c = spawnSync(process.execPath, [blitzc, src, cdir, '--name', 'CRYPT', '--runtime', process.env.BLITZ_RUNTIME || P.project.blitz_runtime || 'improved',
+    ...(vdcsys ? ['--vdcsys'] : [])], { encoding: 'utf8' });
   const prg = join(cdir, 'c.prg');
   if (c.status || !existsSync(prg)) throw new BuildError(`Blitz! rc ${c.status}: ${(c.stdout || '') + (c.stderr || '')}`);
   const size = statSync(prg).size - 2;
   if (0x4001 + size > end) throw new BuildError(`compiled program ends at ${h4(0x4001 + size)}, limit ${h4(end)}`);
-  return { prg, size };
+  return { prg, size, vdcsys: vdcsys ? join(cdir, 'vdcsys.prg') : null };
 }
 
 function bootPrg(run) {
@@ -274,7 +276,7 @@ function engineBuild() {
   return [stub, lib_];
 }
 
-function makeDisk(path, prog, boot, files, P) {
+function makeDisk(path, prog, boot, files, P, extra = []) {
   if (existsSync(path)) rmSync(path);
   const kind = path.slice(path.lastIndexOf('.') + 1);
   const [stub, lib_] = engineBuild();
@@ -282,6 +284,7 @@ function makeDisk(path, prog, boot, files, P) {
     '-write', boot, 'boot', '-write', join(VDC, 'vdcbasic3.bin'), 'vdcbasic3',
     '-write', stub, `dbe${VERSION}.stub`, '-write', lib_, `dbe${VERSION}.lib`, '-write', prog, 'crypt'];
   for (const n of Object.keys(files)) cmd.push('-write', join(F, n), n);
+  for (const [src, n] of extra) cmd.push('-write', src, n);
   sh(cmd, { quiet: true });
 }
 
@@ -329,7 +332,8 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
   const poolStart = P.project.pool[0] + H.font_bytes;
   const fixed = {
     font_base: P.project.pool[0], hud_rows: H.rows, files: { ...H.files, 'view.dvg': rd(geom.dvg) },
-    calls: [[11, 0, 0, P.project.pool[0], P.project.pool[1], 0], [12, 0, 0, ADDR.dvg, 65535, 0],
+    calls: [[15, 1, 0, P.project.buffer[0], P.project.buffer[1], 0],
+      [11, 0, 0, P.project.pool[0], P.project.pool[1], 0], [12, 0, 0, ADDR.dvg, 65535, 0],
       ...Object.entries(P.items).map(([it, n]) => [10, +it, P.sets[n] + 1, 0, 0, 0])],
   };
   const levels = P.level.map((lv, i) => buildLevel(P, i + 1, lv, geom, poolStart, log, warn));
@@ -340,7 +344,7 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
   if (doBudget && budget(levels, log)) throw new BuildError('budget: views with A != 0');
   let src = readFileSync(join(ROOT, P.project.program), 'utf8');
   if (test) src = src.replace(':trap 9000', '');      // errors reach the BASIC error vector (tools/vice_play.js)
-  if (process.env.CRYPT_FS !== undefined) src = src.replace('3 fs=1:', `3 fs=${process.env.CRYPT_FS}:`);   // measurements
+  if (process.env.CRYPT_FS !== undefined) src = src.replace('6 fs=1:', `6 fs=${process.env.CRYPT_FS}:`);   // measurements
   const full = join(GEN, 'crypt-full.bas');
   writeFileSync(full, src);
   const tab = levelTable(P, fixed, levels);
@@ -356,8 +360,8 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
     log(`build/crypt.d81: program ${p.size} bytes (ends ${h4(0x4001 + p.size)}), ${Object.keys(all).length} data files`);
     if (blitz) {
       const c = program(P, full, { compiled: true });
-      makeDisk(join(B, 'crypt-blitz.d81'), c.prg, boot, all, P);
-      log(`build/crypt-blitz.d81: compiled ${c.size} bytes (ends ${h4(0x4001 + c.size)})`);
+      makeDisk(join(B, 'crypt-blitz.d81'), c.prg, boot, all, P, c.vdcsys ? [[c.vdcsys, 'vdcsys']] : []);
+      log(`build/crypt-blitz.d81: compiled ${c.size} bytes (ends ${h4(0x4001 + c.size)})${c.vdcsys ? ', with VDCSYS' : ''}`);
     }
   }
   return { P, levels, fixed };

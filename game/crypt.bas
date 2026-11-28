@@ -10,9 +10,11 @@
 # Tile indices are the same in every level map: 0 wall, 1 corridor, 2/3 door, 4 stairs down, 5 gate, 6 lever,
 # 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal. Monster types (event param):
 # 1 skeleton, 2 slime, 3 spider, 4 wisp, 5 demon (sprite set = type - 1).
-1 poke 57,0:poke 58,64:clr:vb=4864:trap 9000
-2 if peek(dec("1c03"))<>dec("30") then print"needs vdc-basic v3 (run boot)":end
-3 fs=1:rem 1 = 2 mhz during view and vcl
+# lines start at 4: blitzc --vdcsys puts its init line (BLOAD"VDCSYS":SYS4864) between the REM line 0 and line 4.
+# VB (VCL address of the VIEW list buffer) is the first variable; its value comes from levels.tab.
+4 poke 57,0:poke 58,64:clr:vb=0:trap 9000
+5 if peek(dec("1c03"))<>dec("30") then print"needs vdc-basic v3 (run boot)":end
+6 fs=1:rem 1 = 2 mhz during view and vcl
 10 print"crystal crypt ...":bank 0
 20 bload"dbe0.2.stub",b0,u8:bload"dbe0.2.lib",b1,u8:if ds<>0 then 9100
 30 sys 3328:rreg a,x,y:if a<>0 or x<>3 then 9100
@@ -26,13 +28,12 @@
 160 vmf 46335,15,16000:vmf 62335,0,3200
 # fixed part: level table, HUD picture, font + icon stash, geometry, buffer, pool, items
 200 bload"levels.tab",b0,u8:if ds<>0 then 9100
-205 ta=35840:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1728
+205 ta=35840:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1728:vb=peek(ta+5)+256*peek(ta+6)
 210 bload"hud.vrl",b0,u8:rxv 36869,0
 220 bload"font.vrl",b0,u8:rxv 36869,fb
 230 bload"view.dvg",b1,u8:if ds<>0 then 9100
 240 vcs fb,3,6
-250 f=15:x=1:y=0:p0=4864:p1=7168:p2=0:gosub 9500:if a<>0 then 9100
-260 n=peek(ta+4):tp=ta+5+2*nl:for i=1 to n:gosub 7200:gosub 9500:if a<>0 then 9100
+260 n=peek(ta+4):tp=ta+7+2*nl:for i=1 to n:gosub 7200:gosub 9500:if a<>0 then 9100
 270 next
 # tables: directions, monster types (name, hp, damage low, damage span)
 300 dim dx(3),dy(3),mt(7),mc(7),mh(7),ma(7),tn$(5),th(5),tl(5),tr(5),hp(1),hm(1),nm$(1)
@@ -209,7 +210,7 @@
 6010 vmf 111*80+2,0,54,6,80
 6020 vmp 111*80+2,left$(t$,18):return
 # load level lv (block in levels.tab): files to bank 1, VRL chunks into VRAM, setter calls, monsters from the DMP
-7000 tp=ta+peek(ta+3+2*lv)+256*peek(ta+4+2*lv):nb=peek(tp):nv=peek(tp+1):nc=peek(tp+2):tp=tp+3
+7000 tp=ta+peek(ta+5+2*lv)+256*peek(ta+6+2*lv):nb=peek(tp):nv=peek(tp+1):nc=peek(tp+2):tp=tp+3
 7020 for i=1 to nb:gosub 7250:bload(f$),b1,u8:next
 7030 for i=1 to nv:gosub 7250:v=peek(tp)+256*peek(tp+1):tp=tp+2:bload(f$),b0,u8:rxv 36869,v:next
 7040 if ds<>0 then 9100

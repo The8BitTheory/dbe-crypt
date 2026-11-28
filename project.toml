@@ -13,7 +13,9 @@ vrl_max  = 12288            # largest VRL chunk (bank 0 $9000-$BFFF); bigger tex
 tab      = 0x8C00           # level table levels.tab (bank 0), between program and VRL buffer
 prog_end = 0x8C00           # program (interpreted or compiled) must end below the level table
 far_fill = 0x00             # BGSET far-view fill
+buffer   = [0x1700, 0x1C00] # VIEW list buffer (BUFSET, fixed list address); $1300-$16FF is VDCSYS of the Blitz! option
 blitz_runtime = "improved"  # fast math; the compiler fails if the program end passes $7FFF (GAPS.md)
+blitz_vdcsys  = true        # compiled build: VDC-BASIC commands as USR/SYS calls (blitzc --vdcsys, VDCSYS at $1300)
 
 # Global sprite set numbers (SPRITESET X): monster type t (map event param) uses set t - 1.
 [sets]
