@@ -1,6 +1,7 @@
 # Tooling gaps found while building Crystal Crypt (DBE 0.2 + VDC-BASIC v3)
 
-As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walkthrough bot wins in VICE.
+As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled (with VDCSYS); the walkthrough bot wins
+in VICE and the screens are pixel-identical in Z64K. How the project works around each gap: README.md.
 
 1. **No generic project build.** `demo/build.js` is tailored to the demo (fixed file names, DATA line check).
    A game has to write its own: layout of bank 1 and the VRAM pool, disk, tokenising, Blitz!. Here: `tools/build.js` + `project.toml`.

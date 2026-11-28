@@ -6,10 +6,11 @@
 # Rules for Blitz! (blitzprep.py): no VDC-BASIC instruction directly after THEN/ELSE, no variables Q0-Q9.
 # Reserved names to avoid: ST, TI, DS, ER, EL and anything starting with a keyword.
 #
-# Screen (tools/mkhud.js): one bitmap+attribute mode, 3D view chunky (bitmap $0F), HUD optically 320 x 240 (bitmap BM), view x 2-113 y 2-77, cards right, log below the view.
-# Tile indices are the same in every level map: 0 wall, 1 corridor, 2/3 door, 4 stairs down, 5 gate, 6 lever,
-# 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal. Tile 6 = lever wall (overlay). Monster types (event param):
-# 1 skeleton, 2 slime, 3 spider, 4 wisp, 5 demon (sprite set = type - 1).
+# Screen (tools/mkhud.js, README "How it works"): one bitmap+attribute mode, 120 rows. 3D view chunky (bitmap $0F),
+# rendered into the off-screen buffer OB and copied to VD in the vertical blank; HUD optically 320 x 240 (bitmap BM).
+# Tile indices are the same in every level map: 0 wall, 1 corridor, 2/3 door, 4 stairs down, 5 gate, 6 lever wall
+# (the lever is an overlay), 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal.
+# Monster types (event param): 1 skeleton, 2 slime, 3 spider, 4 wisp, 5 demon (sprite set = type - 1).
 # lines start at 4: blitzc --vdcsys puts its init line (BLOAD"VDCSYS":SYS4864) between the REM line 0 and line 4.
 # VB (VCL address of the VIEW list buffer) is the first variable; its value comes from levels.tab.
 4 poke 57,0:poke 58,64:clr:vb=0:trap 9000
