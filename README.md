@@ -27,6 +27,20 @@ node tools/preview.js crypt shot.png 1,14,E 4,12,N+0@4,10    # screen previews w
 node tools/vice_play.js --bot levels/walkthrough.json [--disk build/crypt-blitz.d81] [--shots DIR] [--profile]
 ```
 
+Visual correctness is checked in **Z64K** (exact VDC), not with VICE screenshots: the VICE bot run gives the key
+sequence and the expected pictures (from the VRAM, with the bitmap), Z64K plays prefixes of it and its VDC frame is
+compared per chunky pixel:
+
+```sh
+node tools/build.js --blitz --test && node tools/build.js --blitz --keyhook      # crypt-keys-blitz.d81: keys from a file
+node tools/vice_play.js --bot levels/walkthrough.json --disk build/crypt-blitz.d81 --shots build/shots \
+     --save-keys build/gen/bot-keys.txt
+tools/z64k_visual.py                    # checkpoints every 25 keys + end; diffs in build/z64k/visual/
+```
+
+Needs java 21, Xvfb, `~/.local/share/z64k/Z64K.jar` and vdc-basic `test/z64k.py`. Result 2026-11-28: 9 of 9
+checkpoints of the walkthrough pixel-identical, victory (exit code 101).
+
 Needs `~/git/dungeonboringengine` (DBE_DIR), `~/git/vdc-basic` (VDCBASIC_DIR), the Blitz! compiler
 (`~/git/blitz-compiler`, BLITZC), Node ≥ 24, Python 3, cc65, VICE 3.10. VICE tests use port DBE_VICE_PORT (6631-6649).
 

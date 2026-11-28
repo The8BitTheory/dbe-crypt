@@ -21,11 +21,14 @@
 # chunky mode 160 x 120 as in the DBE demo, VRAM cleared first
 100 rgo 28,24
 110 vmf 0,0,65535:vmw 65535,0
-120 disp 46335:attr 0
+# display start 46335 ($B4FF, bitmap) and attributes 0 via RGW: DISP/ATTR of VDC-BASIC do not take effect in Z64K
+120 rgw 12,180:rgw 13,255:rgw 20,0:rgw 21,0
 130 rgw 0,127:rgw 4,159:rgw 6,120:rgw 7,133:rgw 9,1
 140 rgo 25,128
 150 rgw 36,0:rgw dec("1a"),dec("ff")
-160 vmf 46335,15,16000:vmf 62335,0,3200
+# bitmap $0F for all 120 character rows (160 bytes each): 19200 bytes from 46335 up to $FFFE. The DBE demo fills
+# only 16000 (100 rows); rows 100-119 then show the left colour of every attribute byte twice.
+160 vmf 46335,15,19200
 # fixed part: level table, HUD picture, font + icon stash, geometry, buffer, pool, items
 200 bload"levels.tab",b0,u8:if ds<>0 then 9100
 205 ta=35840:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1728:vb=peek(ta+5)+256*peek(ta+6)

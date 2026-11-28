@@ -2,7 +2,8 @@
 // Project build of Crystal Crypt (project.toml): geometry, art, per level textures/sprites/map, VRAM and bank 1
 // layout, generated BASIC DATA lines, program (interpreted or Blitz!), boot loader, disk.
 //
-// Usage: node tools/build.js [--no-disk] [--blitz] [--budget] [--test] [-q]   (--test: without TRAP, for vice_play.js)
+// Usage: node tools/build.js [--no-disk] [--blitz] [--budget] [--test] [--keyhook] [-q]
+//   --test: without TRAP (vice_play.js); --keyhook: also keys from the file testkeys, end via $D7FF (z64k_play.py)
 //   build/files/      everything that goes onto the disk (CBM names)
 //   build/<level>/    tool outputs per level, scene.toml for `dbe view render` and the editors
 //   build/gen/        crypt-full.bas (program + generated DATA), layout.json, report.md
@@ -312,7 +313,19 @@ function budget(levels, log) {
 
 // ------------------------------------------------------------------ main
 
-export function build({ disk = true, blitz = false, doBudget = false, quiet = false, test = false } = {}) {
+// Key hook for Z64K (no monitor there): keys come from the file "testkeys" (bank 0 $C000, 0-terminated, written by
+// tools/z64k_play.py into a copy of the disk) instead of GETKEY; when they run out the game writes $D7FF (debug
+// cartridge: the emulator ends with that exit code): 0 at a prompt, 100 + result at the end prompt (101 victory).
+// Before that it waits for two whole VDC frames (status bit 5 of $D600 = vertical blank): the frame dump of Z64K
+// shows the last rastered frame, which would not yet contain the last writes.
+const KEYHOOK = `
+9900 if kz=0 then kz=1:ki=49152:bload"testkeys",b0,u8
+9910 k=peek(ki):ki=ki+1:if k=0 then bank 15:gosub 9930:gosub 9930:poke 55295,ex
+9920 k$=chr$(k):return
+9930 wait 54784,32,32:wait 54784,32:return
+`;
+
+export function build({ disk = true, blitz = false, doBudget = false, quiet = false, test = false, keyhook = false } = {}) {
   const log = quiet ? () => {} : (s) => console.log(s);
   const quietW = { 'without image': 0, 'derived from depth': 0 };
   const warn = (w) => {
@@ -344,6 +357,12 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
   if (doBudget && budget(levels, log)) throw new BuildError('budget: views with A != 0');
   let src = readFileSync(join(ROOT, P.project.program), 'utf8');
   if (test) src = src.replace(':trap 9000', '');      // errors reach the BASIC error vector (tools/vice_play.js)
+  if (keyhook) {
+    const a = src.length;
+    src = src.replace('2000 poke 208,0:poke 3071,1:getkey k$', '2000 poke 208,0:poke 3071,1:ex=0:gosub 9900')
+      .replace('8900 poke 208,0:poke 3071,2:getkey k$', '8900 poke 208,0:poke 3071,2:ex=100+peek(3066):gosub 9900') + KEYHOOK;
+    if (!src.includes('ex=0:gosub 9900') || !src.includes('ex=100+')) throw new BuildError('keyhook: GETKEY lines 2000/8900 not found');
+  }
   if (process.env.CRYPT_FS !== undefined) src = src.replace('6 fs=1:', `6 fs=${process.env.CRYPT_FS}:`);   // measurements
   const full = join(GEN, 'crypt-full.bas');
   writeFileSync(full, src);
@@ -356,12 +375,13 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
     for (const l of levels) Object.assign(all, l.files);
     const boot = bootPrg('CRYPT');
     const p = program(P, full);
-    makeDisk(join(B, 'crypt.d81'), p.prg, boot, all, P);
-    log(`build/crypt.d81: program ${p.size} bytes (ends ${h4(0x4001 + p.size)}), ${Object.keys(all).length} data files`);
+    const sfx = keyhook ? '-keys' : '';                 // key hook builds never overwrite the release disks
+    makeDisk(join(B, `crypt${sfx}.d81`), p.prg, boot, all, P);
+    log(`build/crypt${sfx}.d81: program ${p.size} bytes (ends ${h4(0x4001 + p.size)}), ${Object.keys(all).length} data files`);
     if (blitz) {
       const c = program(P, full, { compiled: true });
-      makeDisk(join(B, 'crypt-blitz.d81'), c.prg, boot, all, P, c.vdcsys ? [[c.vdcsys, 'vdcsys']] : []);
-      log(`build/crypt-blitz.d81: compiled ${c.size} bytes (ends ${h4(0x4001 + c.size)})${c.vdcsys ? ', with VDCSYS' : ''}`);
+      makeDisk(join(B, `crypt${sfx}-blitz.d81`), c.prg, boot, all, P, c.vdcsys ? [[c.vdcsys, 'vdcsys']] : []);
+      log(`build/crypt${sfx}-blitz.d81: compiled ${c.size} bytes (ends ${h4(0x4001 + c.size)})${c.vdcsys ? ', with VDCSYS' : ''}`);
     }
   }
   return { P, levels, fixed };
@@ -370,7 +390,7 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
 if (process.argv[1] && process.argv[1].endsWith('build.js')) {
   const a = process.argv.slice(2);
   try {
-    build({ disk: !a.includes('--no-disk'), blitz: a.includes('--blitz'), doBudget: a.includes('--budget'), quiet: a.includes('-q'), test: a.includes('--test') });
+    build({ disk: !a.includes('--no-disk'), blitz: a.includes('--blitz'), doBudget: a.includes('--budget'), quiet: a.includes('-q'), test: a.includes('--test') || a.includes('--keyhook'), keyhook: a.includes('--keyhook') });
   } catch (e) {
     if (e instanceof BuildError) { console.error(e.message); process.exitCode = 1; } else throw e;
   }

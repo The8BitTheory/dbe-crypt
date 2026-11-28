@@ -62,3 +62,13 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     buffer: moved to $1700-$1BFF (`project.toml` buffer, passed to BUFSET via levels.tab). Program lines must leave
     room for the init line after line 0. Wired up (`blitz_vdcsys`, `CRYPT_VDCSYS=0/1`); the build stops at
     `line 110: VMW is not supported` until the converter supports these commands or falls back to `::` for them.
+26. **VICE is not good enough for visual checks of the VDC, and VRAM renders hide display errors.** Two display
+    bugs were invisible in the VRAM-based pictures: (a) the DBE demo setup fills the bitmap with $0F for 100
+    character rows only (`vmf 46335,15,16000`), but the screen shows 120 rows; rows 100-119 then show the left colour
+    of each attribute byte twice (garbled log text; the DBE demo has the same setup); (b) `DISP`/`ATTR` of VDC-BASIC
+    do not take effect in Z64K (attribute start stays $0800; `RGW 12/13/20/21` works; the DBE demo uses DISP/ATTR
+    too). To be checked in VDC-BASIC/Z64K. Z64K has no monitor and its `-exitscreenshot` only saves the VIC-II screen
+    of the C128: `tools/z64k/Z64KShot.java` dumps the VDC frame (MOS8563.pixels, 1024 x 320 RGBI indices) and the
+    VRAM by reflection; `tools/z64k_play.py` / `tools/z64k_visual.py` compare it per chunky pixel with the
+    expected picture (game key hook instead of a monitor; the game waits two VDC frames before it exits, otherwise the
+    frame dump lags one frame behind).

@@ -4,7 +4,7 @@
 // GETIN ($FFE4; prompt = empty key buffer and crypt.bas marker $0BFF = 1 or 2), on the BASIC error vector and on CHRIN
 // (direct mode after the end); the timeout is only a guard.
 // Usage: node tools/vice_play.js KEYS [--disk D81] [--shots DIR] [--port N] [--timeout S] [--cycles]
-//        node tools/vice_play.js --bot levels/walkthrough.json [...]
+//        node tools/vice_play.js --bot levels/walkthrough.json [...] [--save-keys FILE]
 //   KEYS: characters as typed (lower case), '_' = space; the harness appends 'x' (quit).
 //   --bot: plays the game from the state probe ($0BF0: cell, direction, level, HP, MP, potions) and the object list:
 //   fights adjacent monsters, drinks potions, walks (BFS over the map TOMLs) to the waypoints of the plan, opens doors.
@@ -29,10 +29,15 @@ const shots = arg('--shots', null);
 const tmo = parseInt(arg('--timeout', '300'), 10);
 const port = await vs.choosePort(arg('--port', null) ? parseInt(arg('--port'), 10) : null);
 
-export function screenPng(vram, Z = 3) {
+/** Screen as the VDC shows it in the chunky mode: attribute byte at A + y * 80 + x / 2 (fg = low, bg = high
+ *  nibble), bitmap byte of the first raster line of the character row at D + y * 160 + x / 2 (bit 1 = fg); left chunky
+ *  pixel = bits 7-4, right = bits 3-0 (all four bits equal in this mode). D, A: registers 12/13 and 20/21. */
+export function screenPng(vram, Z = 3, D = 46335, A = 0) {
   const W = 160, H = 120, img = { width: W * Z, height: H * Z, rgba: new Uint8Array(W * H * Z * Z * 4) };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const b = vram[y * 80 + (x >> 1)], c = [...PALETTE[x & 1 ? b & 15 : b >> 4], 255];
+    const b = vram[(A + y * 80 + (x >> 1)) & 0xFFFF], bm = vram[(D + y * 160 + (x >> 1)) & 0xFFFF];
+    const fg = bm & (x & 1 ? 0x01 : 0x10);
+    const c = [...PALETTE[fg ? b & 15 : b >> 4], 255];
     for (let j = 0; j < Z; j++) for (let i = 0; i < Z; i++) img.rgba.set(c, 4 * ((y * Z + j) * W * Z + x * Z + i));
   }
   return encodePng(img);
@@ -186,6 +191,8 @@ async function script(m, res) {
       await m.cmd(`bsave "${vf}" 0 0000 ffff`);
       await m.cmd('bank ram00');
       mkdirSync(shots, { recursive: true });
+      // expected picture with the addresses crypt.bas sets (bitmap 46335, attributes 0); whether the VDC really shows
+      // them is what tools/z64k_play.py --ref checks
       writeFileSync(join(shots, `p${String(i).padStart(3, '0')}.png`), screenPng(new Uint8Array(readFileSync(vf))));
     }
     const cyc = await vs.stopwatch(m);
@@ -227,6 +234,7 @@ const args = ['-default', '-warp', '-sounddev', 'dummy', '-80col', '-VDC64KB', '
   '-limitcycles', '3000000000'];
 const t0 = Date.now();
 await vs.runVice(args, port, tmo, (m) => script(m, res));
+if (arg('--save-keys', null)) writeFileSync(arg('--save-keys'), res.prompts.slice(1).map((p) => (p.key === ' ' ? '_' : p.key)).join(''));
 console.log(`prompts ${res.prompts.length}${botPlan ? '' : ` of ${keys.length + 1}`}, ended ${res.ended}, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 if (botPlan) console.log(res.botEnd ? `bot: end prompt on level ${res.botEnd[2]}: ${['?', 'VICTORY', 'DEFEAT'][res.result] || '?'} (probe before the last turn: HP ${res.botEnd[3]}/${res.botEnd[4]})` : `bot: no end prompt, last state ${JSON.stringify(res.state)}`);
 {
