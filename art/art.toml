@@ -50,32 +50,27 @@ front = { tile = "walls-22", nx = 1, ny = 1 }
 [floor.crypt]
 tile = "floors-1"
 n    = 2
-band = 0                            # colour of the far bands (beyond the textured cells)
+dark = 2                            # light radius: from depth 2 on nothing is painted (black, bands as ROWS 0)
+
 
 [floor.cave]
 tile = "cave-14"
 n    = 2
-band = 0
 
 [floor.shrine]
 tile = "floors-12"
 n    = 2
-band = 0
 
-[ceil.crypt]
-tile = "ceiling-2"
-n    = 2
-band = 0
+[ceil.crypt]                        # plain dark vault: only the bands, one byte per depth (ROWS, no VRAM)
+rows = [0x10, 0x10, 0x00, 0x00]     # 0x11 alone would look like the unpainted template
 
 [ceil.cave]
 tile = "cave-11"
 n    = 2
-band = 0
 
 [ceil.shrine]
 tile = "ceiling-1"
 n    = 2
-band = 0
 
 # ---------------------------------------------------------------- sprites: 4 phases = idle, idle 2, attack, hurt
 [sprite.skeleton]

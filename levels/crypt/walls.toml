@@ -1,4 +1,4 @@
-# Level 1, crypt. Wall styles (index + 1 = style number in the map): 1 crypt, 2 door, 3 arch (open door), 4 stairs down, 5 gate, 6 lever
+# Level 1, crypt. Wall styles (index + 1 = style number in the map): 1 crypt, 2 door, 3 stairs down, 4 gate, 5 lever (open doors and the raised gate are plain passages)
 format  = "dbetex"
 version = 1
 
@@ -19,10 +19,6 @@ png  = "../../build/art/wall_crypt.png"
 [[style]]
 name = "crypt_door"
 png  = "../../build/art/wall_crypt_door.png"
-
-[[style]]
-name = "crypt_arch"
-png  = "../../build/art/wall_crypt_arch.png"
 
 [[style]]
 name = "stairs_down"

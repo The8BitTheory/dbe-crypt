@@ -301,6 +301,7 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
   // fixed part: HUD (screen) and font (start of the pool); GEOMSET, POOLSET, ITEMSET, BUFSET
   const H = hud.build(P);
   for (const [n, f] of Object.entries(H.files)) wr(join(F, n), f);
+  wr(join(GEN, 'hud.png'), H.preview);
   wr(join(F, 'view.dvg'), rd(geom.dvg));
   const poolStart = P.project.pool[0] + H.font_bytes;
   const fixed = {

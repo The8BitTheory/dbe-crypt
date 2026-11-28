@@ -98,9 +98,19 @@ export function wallAtlas(geom, spec) {
 }
 
 export function flatAtlas(geom, spec, kind) {
+  if (spec.rows) {                       // solid byte per depth on the bands only (dbetex fill_rows -> ROWS)
+    const im = newImage(...geom.atlas_size);
+    for (const e of elements(geom, [kind + 'band'])) {
+      const b = spec.rows[Math.min(e.d, spec.rows.length - 1)];
+      paint(im, e, (px) => (px & 1 ? b & 15 : b >> 4));
+    }
+    return im;
+  }
   const s = sampler({ tile: spec.tile, nx: spec.n, ny: spec.n });
-  const band = spec.band ?? null;
-  return atlas(geom, [[[kind], () => s], [[kind + 'band'], () => (band === null ? s : () => band)]]);
+  const dark = spec.dark ?? 99;
+  const im = atlas(geom, [[[kind, kind + 'band'], (e) => (e.d < dark ? s : null)]]);
+  for (const e of elements(geom, [kind + 'band'])) if (e.d >= dark) paint(im, e, () => 0);
+  return im;
 }
 
 export function spriteSheet(spec) {

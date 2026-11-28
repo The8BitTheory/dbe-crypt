@@ -18,8 +18,19 @@ As of 2026-11-27, work in progress (the game program is not written yet).
 8. **No zone/level switching support in the build**: per-level VRAM packing, re-issuing TEXSET/SPRITESET,
    deleting unused sets. Generated as DATA lines by build.js.
 9. **DBE tools are not a package**: imported by path (`tools/dbe.js`, `DBE_DIR`).
-10. **VRAM pool too small for 6 wall styles + 4 sprite sets** at 112 x 76 (level 1: end 48114 > 46335).
-    Front-only styles (doors, stairs, lever) still cost ~4.4 KB each; no way to share fronts between styles
-    (lever = wall + decal duplicates the whole wall front). Open decision: fewer styles or a larger pool.
+10. **VRAM pool is the binding limit.** Level 1 at 112 x 76: 5 wall styles, textured floor, 4 sprite sets.
+    Front-only styles (door, stairs, lever) still cost ~4 KB each; fronts cannot be shared between styles (lever =
+    wall + decal duplicates the whole wall front). Taken: open doors become plain corridor (no arch style), ceiling
+    as ROWS (0 VRAM), floor only to depth 1 ("light radius"). The tools report VRAM per set but nothing plans a
+    level against the pool; build.js does.
+13. **Bands are the normal case, not the far view.** The band image of a depth is drawn whenever the whole row has
+    the same floor/ceiling style (every corridor). Painting them as a plain colour gives black floors. The manual
+    does not say this.
+14. **A solid image in colour 1 counts as "not painted"** (`isTemplate`: the template kernel is colour 1), so a
+    dark-grey ceiling band silently disappears ("Style 0 without image"). Workaround: dither 0x10.
+15. **Monster sprites need their own palette**: the pack relies on dark outlines against a lighter background; on
+    the dark floor they vanish. Per-group overrides in pal.js.
+16. **No screen preview with HUD**: `dbe view render` gives the window only; `tools/preview.js` composes HUD +
+    view + objects for a list of positions.
 11. `map.outside` is mandatory but not mentioned in the manual's quick map example (minor).
 12. "VMS bound 2421/1300" is reported for the walls without saying whether that is an error.

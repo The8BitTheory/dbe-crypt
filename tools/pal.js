@@ -19,6 +19,8 @@ export const MAP = [8, 12, 14, 12, 8, 8, 1, 8, 9, 12, 13, 13, 5, 4, 4, 1,
   2, 6, 7, 15, 15, 14, 1, 0, 0, 0, 9, 10, 11, 9, 9, 12];
 export const OVERRIDES = {
   portraits: { 3: 9, 4: 12, 30: 15, 31: 12 },
+  monsters: { 22: 14, 23: 1, 24: 2, 25: 1, 30: 15 },   // outlines and dark greys would vanish on the dark floor
+  monsters2: { 22: 14, 23: 1, 24: 2, 25: 1, 30: 15 },
 };
 
 const packPal = (() => {
