@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Plays build/crypt.d81 (or --disk) in x128 with a key sequence and writes a picture of the screen (from the VRAM
-// dump: chunky 160 x 100 at VRAM 0) at every prompt. Event-driven (DBE test library test/lib/vice.js): breakpoints on
+// dump: logical 320 x 240, attributes and bitmap) at every prompt. Event-driven (DBE test library test/lib/vice.js): breakpoints on
 // GETIN ($FFE4; prompt = empty key buffer and crypt.bas marker $0BFF = 1 or 2), on the BASIC error vector and on CHRIN
 // (direct mode after the end); the timeout is only a guard.
 // Usage: node tools/vice_play.js KEYS [--disk D81] [--shots DIR] [--port N] [--timeout S] [--cycles]
@@ -29,15 +29,14 @@ const shots = arg('--shots', null);
 const tmo = parseInt(arg('--timeout', '300'), 10);
 const port = await vs.choosePort(arg('--port', null) ? parseInt(arg('--port'), 10) : null);
 
-/** Screen as the VDC shows it in the chunky mode: attribute byte at A + y * 80 + x / 2 (fg = low, bg = high
- *  nibble), bitmap byte of the first raster line of the character row at D + y * 160 + x / 2 (bit 1 = fg); left chunky
- *  pixel = bits 7-4, right = bits 3-0 (all four bits equal in this mode). D, A: registers 12/13 and 20/21. */
-export function screenPng(vram, Z = 3, D = 46335, A = 0) {
-  const W = 160, H = 100, img = { width: W * Z, height: H * Z, rgba: new Uint8Array(W * H * Z * Z * 4) };
+/** Screen as the VDC shows it, logical 320 x 240 (a logical pixel = 2 physical pixels x 1 raster line): attribute
+ *  byte at A + (y / 2) * 80 + x / 4 (fg = low, bg = high nibble), bitmap byte at D + y * 80 + x / 4, bit 7 - 2 (x & 3)
+ *  = 1: fg. Covers the chunky view (bitmap $0F) and the HUD. D, A: what crypt.bas sets (registers 12/13, 20/21). */
+export function screenPng(vram, Z = 2, D = 46335, A = 0) {
+  const W = 320, H = 240, img = { width: W * Z, height: H * Z, rgba: new Uint8Array(W * H * Z * Z * 4) };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const b = vram[(A + y * 80 + (x >> 1)) & 0xFFFF], bm = vram[(D + y * 160 + (x >> 1)) & 0xFFFF];
-    const fg = bm & (x & 1 ? 0x01 : 0x10);
-    const c = [...PALETTE[fg ? b & 15 : b >> 4], 255];
+    const a = vram[(A + (y >> 1) * 80 + (x >> 2)) & 0xFFFF], bm = vram[(D + y * 80 + (x >> 2)) & 0xFFFF];
+    const c = [...PALETTE[bm & (1 << (7 - 2 * (x & 3))) ? a & 15 : a >> 4], 255];
     for (let j = 0; j < Z; j++) for (let i = 0; i < Z; i++) img.rgba.set(c, 4 * ((y * Z + j) * W * Z + x * Z + i));
   }
   return encodePng(img);
@@ -79,7 +78,7 @@ class Bot {
         if (ks.includes(' ')) {                     // using: a door in front opens, a lever opens the gates
           const fc = pc + [-W, 1, W, -1][dr], t = m.cells[fc];
           if (DOORS.includes(t)) this.opened.add(fc);
-          if (t === 6) this.gate = true;
+          else this.gate = true;                       // not a door: the floor lever (item 4) opens the gates
         }
         return this.queue.shift();
       }

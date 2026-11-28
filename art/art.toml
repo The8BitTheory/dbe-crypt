@@ -25,9 +25,6 @@ front = { tile = "cave-6", nx = 1, ny = 1 }
 [wall.gate]                         # iron bars in front of a niche (transparent between the bars)
 front = { tile = "cave-4", nx = 1, ny = 1 }
 
-[wall.lever]                        # crypt wall with a lever on it
-front = { tile = "walls-12", nx = 2, ny = 2, decal = "mechanics-6", decal_scale = 0.5 }
-
 [wall.cave]
 front = { tile = "cave-0", nx = 1, ny = 1 }
 side  = { tile = "cave-1", nx = 1, ny = 1 }
@@ -47,29 +44,32 @@ side  = { tile = "walls-21", nx = 2, ny = 2 }
 front = { tile = "walls-22", nx = 1, ny = 1 }
 
 # ---------------------------------------------------------------- floors and ceilings
+# Textured to depth 3, bands included (the band of a depth is what corridors show). Floors differ from the walls in
+# colour and pattern.
 [floor.crypt]
-tile = "floors-1"
+tile = "floors-10"                  # brown and red bricks under grey mossy walls
 n    = 2
-dark = 2                            # light radius: from depth 2 on nothing is painted (black, bands as ROWS 0)
-
 
 [floor.cave]
-tile = "cave-14"
+tile = "cave-15"
 n    = 2
-dark = 2
 
 [floor.shrine]
 tile = "floors-12"
 n    = 2
 
-[ceil.crypt]                        # plain dark vault: only the bands, one byte per depth (ROWS, no VRAM)
-rows = [0x10, 0x10, 0x00, 0x00]     # 0x11 alone would look like the unpainted template
+[ceil.crypt]
+tile = "ceiling-2"
+n    = 2
 
 [ceil.cave]
-rows = [0x10, 0x10, 0x00, 0x00]
+tile = "cave-10"
+n    = 2
+dark = 3                            # the cave roof fades out at depth 3 (VRAM: the caves level is 265 bytes over)
 
 [ceil.shrine]
-rows = [0xAA, 0xA0, 0x00, 0x00]     # dark purple vault
+tile = "ceiling-1"
+n    = 2
 
 # ---------------------------------------------------------------- wallpaper (sky): procedural night sky with
 # mountains. Width = 2 * view width in pixels (P = 2 * VW bytes, cyclic; offsets auto), rows from y0 = 0.
@@ -115,3 +115,7 @@ scale = 2
 [sprite.crystal]
 tiles = ["trinkets-6"]
 scale = 2
+
+[sprite.lever]                      # floor lever (an item that is used, not picked up); a wall style would cost 3.9 KB
+tiles = ["mechanics-6"]
+scale = 3

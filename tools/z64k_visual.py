@@ -18,8 +18,11 @@ def one(keys, n, shots, out):
     png = os.path.join(out, f'z{n:03d}.png')
     kf = os.path.join(out, f'keys{n:03d}.txt')
     open(kf, 'w').write(keys[:n])
-    r = subprocess.run([sys.executable, '-B', os.path.join(ROOT, 'tools', 'z64k_play.py'), '@' + kf, png, '--ref', ref],
-                       capture_output=True, text=True)
+    for attempt in range(2):        # 124/125: guard or Java launcher crash with parallel starts: repeat once
+        r = subprocess.run([sys.executable, '-B', os.path.join(ROOT, 'tools', 'z64k_play.py'), '@' + kf, png, '--ref', ref],
+                           capture_output=True, text=True)
+        if r.returncode not in (124, 125):
+            break
     lines = [l for l in r.stdout.splitlines() if l.startswith(('z64k:', 'compare:'))]
     return n, r.returncode, lines
 

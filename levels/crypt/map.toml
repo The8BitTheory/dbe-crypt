@@ -2,13 +2,14 @@ format  = "dbemap"
 version = 1
 
 # Level 1: the Sunken Crypt (16 x 16).
-#   Start in the west corridor (1, 14) facing east. North of it the pillar hall (skeleton) with the LEVER in its
-#   dead-end alcove (6, 9). The lever opens the GATE (4, 1) of the ossuary (north-west, silver key, slime).
+#   Start in the west corridor (1, 14) facing east. North of it the pillar hall (skeleton) with the floor LEVER
+#   (item 4) at the end of its alcove (6, 10). The lever opens the GATE (4, 1) of the ossuary (north-west, silver key, slime).
 #   The key opens the LOCKED DOOR (12, 4) in front of the STAIRS DOWN (12, 3). Optional: the plain door (14, 10)
 #   leads to the guard room in the south-east (slime, potion).
-# Wall styles (walls.toml): 1 crypt, 2 door, 3 stairs down, 4 gate, 5 lever. Opened doors and the raised gate
+# Wall styles (walls.toml): 1 crypt, 2 door, 3 stairs down, 4 gate. Opened doors and the raised gate
 # become plain corridor (the door slides into the ceiling, as in EotB).
-# Tile order = tile index; crypt.bas uses the indices: 1 corridor, 2/3 door, 4 stairs, 5 gate, 6 lever, 7 locked door.
+# Tile order = tile index; crypt.bas uses the indices: 1 corridor, 2/3 door, 4 stairs, 5 gate, 7 locked door
+# (6 was the lever wall, kept as a plain wall so that the indices stay the same in every map).
 [map]
 name  = "crypt"
 start = [1, 14]
@@ -45,8 +46,8 @@ floor   = 1
 ceiling = 1
 flags   = ["solid", "content", "automap"]
 
-[tiles.lever_s]                 # lever on the south face
-walls = [1, 1, 5, 1]
+[tiles.unused_lever]
+walls = 1
 flags = ["solid", "blocksight", "occluding", "automap"]
 
 [tiles.locked_ns]               # looks like a door, opens only with the key
@@ -59,12 +60,12 @@ flags   = ["solid", "blocksight", "occluding", "door", "automap"]
 "#" = "wall"
 "." = "corridor"
 "G" = "gate_we"
-"L" = "lever_s"
 ">" = "stairs"
 "X" = "locked_ns"
 "D" = "door_ns"
 "k" = { tile = "corridor", item = 1 }
 "p" = { tile = "corridor", item = 2 }
+"l" = { tile = "corridor", item = 4 }
 
 [layers]
 tiles = """
@@ -77,8 +78,8 @@ tiles = """
 #.######.#.#.#.#
 #.#....#.....#.#
 #.#.##.#######.#
-#.#.##L#.......#
-#.#....#.#####D#
+#.#.####.......#
+#.#...l#.#####D#
 #.####.#.#...#.#
 #......#.#.#.#.#
 ####.###...#...#

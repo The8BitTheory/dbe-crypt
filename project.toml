@@ -10,14 +10,15 @@ program  = "game/crypt.bas"
 pool     = [9600, 46335]
 vrl_buf  = 0x9000           # VRL files are loaded to bank 0 here (RXV source = +5)
 vrl_max  = 12288            # largest VRL chunk (bank 0 $9000-$BFFF); bigger texture VRLs are split
-tab      = 0x8C00           # level table levels.tab (bank 0), between program and VRL buffer
-prog_end = 0x8C00           # program (interpreted or compiled) must end below the level table
+tab      = 0xC400           # level table levels.tab (bank 0, RAM under the ROM, behind the VRL buffer; $C000 test keys)
+prog_end = 0x9000           # program (interpreted or compiled) must end below the VRL buffer
 far_fill = 0x00             # BGSET far-view fill
 buffer   = [0x1700, 0x1C00] # VIEW list buffer (BUFSET, fixed list address); $1300-$16FF is VDCSYS of the Blitz! option
 blitz_runtime = "improved"  # fast math; the compiler fails if the program end passes $7FFF (GAPS.md)
 blitz_vdcsys  = true        # compiled build: VDC-BASIC commands as USR/SYS calls (blitzc --vdcsys, VDCSYS at $1300)
 
-# Global sprite set numbers (SPRITESET X): monster type t (map event param) uses set t - 1.
+# Sprite set numbers (SPRITESET X): monster type t (map event param) uses set t - 1. Two names may share a number
+# if no level loads both (crystal: caves, lever: crypt); the build assigns the sets per level by number.
 [sets]
 skeleton = 0
 slime    = 1
@@ -27,17 +28,19 @@ demon    = 4
 key      = 5
 potion   = 6
 crystal  = 7
+lever    = 7
 
 # Items of the map content layer -> sprite set (ITEMSET)
 [items]
 "1" = "key"
 "2" = "potion"
 "3" = "crystal"
+"4" = "lever"
 
 [[level]]
 name    = "crypt"
 dir     = "levels/crypt"
-sprites = ["skeleton", "slime", "key", "potion"]
+sprites = ["skeleton", "slime", "key", "potion", "lever"]
 
 [[level]]
 name    = "caves"

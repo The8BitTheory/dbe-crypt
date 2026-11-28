@@ -27,7 +27,7 @@ def main():
     ap.add_argument('--disk', default=os.path.join(ROOT, 'build', 'crypt-keys-blitz.d81'))
     ap.add_argument('--limit', type=int, default=1_500_000_000)
     ap.add_argument('--timeout', type=int, default=1800)
-    ap.add_argument('--ref', help='expected screen (PNG of vice_play.js --shots, 160 x 100 x 3): compare per chunky pixel')
+    ap.add_argument('--ref', help='expected screen (PNG of vice_play.js --shots, 320 x 240 x 2): compare per chunky pixel')
     ap.add_argument('--vicii', action='store_true', help='screenshot of the VIC-II instead of the VDC (OUT-vicii.png)')
     a = ap.parse_args()
     keys = open(a.keys[1:]).read().strip() if a.keys.startswith('@') else a.keys
@@ -82,26 +82,25 @@ def frame(raw):
 
 
 def compare(img, ref, diffpath):
-    """Chunky pixel (4 x 2 raster pixels) of the Z64K frame against the expected 160 x 100 screen; the position of
-    the picture in the raster is searched (best match)."""
+    """Logical pixel (2 x 1 raster pixels) of the Z64K frame against the expected 320 x 240 screen (vice_play.js
+    --shots); the position of the picture in the raster is searched (best match)."""
     from PIL import Image
     want = Image.open(ref).convert('RGB')
-    z = want.width // 160
-    exp = [[want.getpixel((x * z + z // 2, y * z + z // 2)) for x in range(160)] for y in range(100)]
+    z = want.width // 320
+    exp = [[want.getpixel((x * z, y * z)) for x in range(320)] for y in range(240)]
     px = img.load()
     def score(x0, y0, step=1):
-        return sum(1 for y in range(0, 100, step) for x in range(0, 160, step) if px[x0 + 4 * x + 2, y0 + 2 * y + 1] == exp[y][x])
-    best = max(((score(x0, y0, 4), x0, y0) for y0 in range(0, RH - 200) for x0 in range(0, RW - 640, 2)))
-    _, x0, y0 = best
-    bad = [(x, y) for y in range(100) for x in range(160) if px[x0 + 4 * x + 2, y0 + 2 * y + 1] != exp[y][x]]
-    out = Image.new('RGB', (160 * 3, 100), (0, 0, 0))
-    for y in range(100):
-        for x in range(160):
-            g = px[x0 + 4 * x + 2, y0 + 2 * y + 1]
-            out.putpixel((x, y), g); out.putpixel((160 + x, y), exp[y][x])
-            out.putpixel((320 + x, y), (255, 0, 0) if g != exp[y][x] else (0, 0, 0))
-    out.resize((160 * 3 * 3, 100 * 3), Image.NEAREST).save(diffpath)
-    print(f'compare: picture at raster ({x0}, {y0}), {len(bad)} of 16000 chunky pixels differ'
+        return sum(1 for y in range(0, 240, step) for x in range(0, 320, step) if px[x0 + 2 * x, y0 + y] == exp[y][x])
+    _, x0, y0 = max(((score(x0, y0, 6), x0, y0) for y0 in range(0, RH - 240 + 1) for x0 in range(0, RW - 640, 2)))
+    bad = [(x, y) for y in range(240) for x in range(320) if px[x0 + 2 * x, y0 + y] != exp[y][x]]
+    out = Image.new('RGB', (320 * 3, 240), (0, 0, 0))
+    for y in range(240):
+        for x in range(320):
+            g = px[x0 + 2 * x, y0 + y]
+            out.putpixel((x, y), g); out.putpixel((320 + x, y), exp[y][x])
+            out.putpixel((640 + x, y), (255, 0, 0) if g != exp[y][x] else (0, 0, 0))
+    out.resize((320 * 3 * 2, 240 * 2), Image.NEAREST).save(diffpath)
+    print(f'compare: picture at raster ({x0}, {y0}), {len(bad)} of 76800 logical pixels differ'
           + (f', first at {bad[0]}' if bad else '') + f'; {diffpath} (Z64K | expected | difference)')
     return not bad
 

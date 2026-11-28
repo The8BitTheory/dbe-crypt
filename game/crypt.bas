@@ -2,13 +2,13 @@
 # Step-based: moving, attacking, casting, using and drinking take a turn, then the monsters act. Turning is free.
 # Keys: W/S forward/back, A/D sideways, Q/E turn, 1 Bram attacks, 2 Odo casts a spark (range 3, 2 MP),
 #       SPACE use (door, lever, stairs, shrine door), P drink a potion, R rest one turn, X quit.
-# tools/build.js writes levels.tab (files, VRAM bases, setter calls per level), loaded to bank 0 $8C00 (TA).
+# tools/build.js writes levels.tab (files, VRAM bases, setter calls per level), loaded to bank 0 $C400 (TA).
 # Rules for Blitz! (blitzprep.py): no VDC-BASIC instruction directly after THEN/ELSE, no variables Q0-Q9.
 # Reserved names to avoid: ST, TI, DS, ER, EL and anything starting with a keyword.
 #
-# Screen (tools/mkhud.js): chunky 160 x 100 at VRAM 0, view x 2-113 y 2-77, cards right, log below the view.
+# Screen (tools/mkhud.js): one bitmap+attribute mode, 3D view chunky (bitmap $0F), HUD optically 320 x 240 (bitmap BM), view x 2-113 y 2-77, cards right, log below the view.
 # Tile indices are the same in every level map: 0 wall, 1 corridor, 2/3 door, 4 stairs down, 5 gate, 6 lever,
-# 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal. Monster types (event param):
+# 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal, 4 lever (used in front, not taken). Monster types (event param):
 # 1 skeleton, 2 slime, 3 spider, 4 wisp, 5 demon (sprite set = type - 1).
 # lines start at 4: blitzc --vdcsys puts its init line (BLOAD"VDCSYS":SYS4864) between the REM line 0 and line 4.
 # VB (VCL address of the VIEW list buffer) is the first variable; its value comes from levels.tab.
@@ -18,23 +18,21 @@
 10 print"crystal crypt ...":bank 0
 20 bload"dbe0.2.stub",b0,u8:bload"dbe0.2.lib",b1,u8:if ds<>0 then 9100
 30 sys 3328:rreg a,x,y:if a<>0 or x<>3 then 9100
-# chunky mode 160 x 100 (register 6 = 100 rows of 2 raster lines, vertical sync at row 128), VRAM cleared first
+# bitmap mode with attributes, 120 rows of 2 raster lines (register 6 = 120, vertical sync 133), VRAM cleared first
 100 rgo 28,24
 110 vmf 0,0,65535:vmw 65535,0
 # display start 46335 ($B4FF, bitmap) and attributes 0 via RGW: DISP/ATTR of VDC-BASIC do not take effect in Z64K
 120 rgw 12,180:rgw 13,255:rgw 20,0:rgw 21,0
-130 rgw 0,127:rgw 4,159:rgw 6,100:rgw 7,128:rgw 9,1
+130 rgw 0,127:rgw 4,159:rgw 6,120:rgw 7,133:rgw 9,1
 140 rgo 25,128
 150 rgw 36,0:rgw dec("1a"),dec("ff")
-# bitmap $0F for the 100 character rows (160 bytes each)
-160 vmf 46335,15,16000
 # fixed part: level table, HUD picture, font + icon stash, geometry, buffer, pool, items
 200 bload"levels.tab",b0,u8:if ds<>0 then 9100
-205 ta=35840:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1728:vb=peek(ta+5)+256*peek(ta+6)
-210 bload"hud.vrl",b0,u8:rxv 36869,0
+205 ta=50176:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1024:vb=peek(ta+5)+256*peek(ta+6):bm=46335
+210 bload"huda.vrl",b0,u8:rxv 36869,0:bload"hudb.vrl",b0,u8:rxv 36869,bm
 220 bload"font.vrl",b0,u8:rxv 36869,fb
 230 bload"view.dvg",b1,u8:if ds<>0 then 9100
-240 vcs fb,3,6
+240 vcs fb,2,8
 260 n=peek(ta+4):tp=ta+7+2*nl:for i=1 to n:gosub 7200:gosub 9500:if a<>0 then 9100
 270 next
 # tables: directions, monster types (name, hp, damage low, damage span)
@@ -46,7 +44,7 @@
 # party
 400 nm$(0)="bram":nm$(1)="odo":hm(0)=30:hm(1)=16:hp(0)=30:hp(1)=16:mm=12:mp=12
 410 ky=0:cr=0:po=1:tc=0:lv=1:poke 3066,0
-420 for k=0 to 1:vmp (30+38*k)*80+60,nm$(k):next
+420 for k=0 to 1:vmp bm+(62+76*k)*80+60,nm$(k):next
 430 gosub 5000:gosub 5100:gosub 5200
 500 gosub 7000
 510 t$="the crypt is cold.":gosub 6000
@@ -94,7 +92,7 @@
 3040 poke 3072,0:poke 3073,0:sys 3331,4,0,0:rreg a,x,y
 3050 vcl vb
 3060 if fs then slow
-3070 vmp 81*80+60,mid$("nesw",dr+1,1)
+3070 vmp bm+13180,mid$("nesw",dr+1,1)
 3080 for i=0 to 7:if mh(i)>0 then ma(i)=tc and 1
 3090 next
 3095 hh=int(pc/256):poke 3056,pc-256*hh:poke 3057,hh:poke 3058,dr:poke 3059,lv:poke 3060,hp(0):poke 3061,hp(1):poke 3062,mp:poke 3063,po:return
@@ -114,7 +112,7 @@
 3600 k=0:if hp(0)<=0 or (rnd(1)>0.7 and hp(1)>0) then k=1
 3610 dm=tl(mt(i))+int(rnd(1)*(tr(mt(i))+1)):ma(i)=2
 3620 hp(k)=hp(k)-dm:if hp(k)<0 then hp(k)=0
-3630 t$=tn$(mt(i))+" hits "+nm$(k):gosub 6000
+3630 t$=tn$(mt(i))+" hits "+nm$(k)+str$(dm):gosub 6000
 3640 gosub 5000:if hp(k)=0 then t$=nm$(k)+" falls!":gosub 6000
 3650 return
 # can a monster enter cell c? (not solid, no other monster, not the party)
@@ -135,14 +133,14 @@
 4140 p0=c:gosub 9600:if fl and 1 then r=3
 4150 next:if mi<0 then t$="the spark fizzles.":goto 6000
 4160 dm=3+int(rnd(1)*5):goto 4900
-# front cell fc and its tile ct
-4200 fc=pc+dx(dr)+w*dy(dr):p0=fc:gosub 9600:ct=x:return
+# front cell fc, its tile ct and item fi
+4200 fc=pc+dx(dr)+w*dy(dr):p0=fc:gosub 9600:ct=x:fi=y and 63:return
 # use: door, locked door, lever, stairs, shrine door
 4300 gosub 4200
 4310 if ct=2 or ct=3 then x=1:gosub 9700:t$="the door opens.":tu=1:goto 6000
 4320 if ct=7 and ky=0 then t$="it is locked.":goto 6000
 4330 if ct=7 then ky=ky-1:gosub 5200:x=1:gosub 9700:t$="the key turns.":tu=1:goto 6000
-4340 if ct=6 then gosub 4700:tu=1:return
+4340 if fi=4 then gosub 4700:tu=1:return
 4350 if ct=8 and cr=0 then t$="a crystal socket.":goto 6000
 4360 if ct=8 then x=1:gosub 9700:t$="the shrine opens!":tu=1:goto 6000
 4370 if ct=4 then 4400
@@ -157,7 +155,7 @@
 4530 po=po-1:hp(k)=hp(k)+12:if hp(k)>hm(k) then hp(k)=hm(k)
 4540 t$=nm$(k)+" drinks.":gosub 6000:gosub 5000:gosub 5200:tu=1:return
 # pick up the item in the party's cell
-4600 p0=pc:gosub 9600:it=y and 63:if it=0 then return
+4600 p0=pc:gosub 9600:it=y and 63:if it=0 or it=4 then return
 4610 p0=pc:x=y and 192:gosub 9800
 4620 if it=1 then ky=ky+1:t$="found a key."
 4630 if it=2 then po=po+1:t$="found a potion."
@@ -184,33 +182,35 @@
 4980 g=peek(a+3):c=pc:for i=0 to ne-1:a=eo+4*i:if peek(a+2)=2 and peek(a+3)=g and peek(a)+256*peek(a+1)<>pc then c=peek(a)+256*peek(a+1)
 4990 next:bank 0:if c=pc then return
 4995 p0=c:f=2:x=dr:y=0:p1=0:p2=0:gosub 9500:pc=c:t$="the world spins!":goto 6000
-# HP bars (24 rows, filled from the bottom), dead portrait. VMF/VMC with reps 0 means 256: never pass 0
-5000 for j=0 to 1:f=int(24*hp(j)/hm(j)):a=(4+38*j)*80+73
-5010 if f<24 then gosub 5040
+# HUD (tools/mkhud.js, logical 320 x 240): bitmap byte = bm + y * 80 + x / 4, attribute = (y / 2) * 80 + x / 4.
+# HP bars 48 lines (filled from the bottom, bitmap $FF = ink), dead portrait: bitmap cleared, attributes grey, "dead".
+# VMF/VMC with reps 0 means 256: never pass 0.
+5000 for j=0 to 1:f=int(48*hp(j)/hm(j)):a=bm+(8+76*j)*80+73
+5010 if f<48 then gosub 5040
 5015 if f>0 then gosub 5050
 5020 if hp(j)<=0 then gosub 5060
 5030 next:return
-5040 vmf a,136,2,24-f,80:return
-5050 vmf a+(24-f)*80,153,2,f,80:return
-5060 vmc sa+216,(4+38*j)*80+60,12,24,80:return
-5100 f=int(24*mp/mm):a=42*80+76:if f<24 then gosub 5140
+5040 vmf a,0,2,48-f,80:return
+5050 vmf a+(48-f)*80,255,2,f,80:return
+5060 vmf bm+(8+76*j)*80+60,0,12,48,80:vmf (4+38*j)*80+60,14,12,24,80:vmp bm+(28+76*j)*80+62,"dead":return
+5100 f=int(48*mp/mm):a=bm+84*80+76:if f<48 then gosub 5140
 5105 if f>0 then gosub 5150
 5110 return
-5140 vmf a,34,2,24-f,80:return
-5150 vmf a+(24-f)*80,51,2,f,80:return
-# inventory icons and potion count
-5200 a=87*80+60:if ky then gosub 5250
+5140 vmf a,0,2,48-f,80:return
+5150 vmf a+(48-f)*80,255,2,f,80:return
+# inventory icons 24 x 24 (stash: bitmap 6 x 24, attributes 6 x 12) and potion count
+5200 a=60:if ky then gosub 5250
 5210 if ky=0 then gosub 5260
-5220 a=87*80+66:if cr then gosub 5270
-5230 a=87*80+73:vmc sa+144,a,6,12,80:vmp 81*80+76,mid$(str$(po),2,1)
+5220 a=67:if cr then gosub 5270
+5230 a=74:vmc sa+432,bm+14400+a,6,24,80:vmc sa+576,7200+a,6,12,80:vmp bm+16715,mid$(str$(po),2,1)
 5240 return
-5250 vmc sa,a,6,12,80:return
-5260 vmf a,0,6,12,80:return
-5270 vmc sa+72,a,6,12,80:return
-# log (3 lines): scroll 6 rows up, print t$ in the last line (18 characters)
-6000 vmc 87*80+2,81*80+2,54,12,80,80
-6010 vmf 93*80+2,0,54,6,80
-6020 vmp 93*80+2,left$(t$,18):return
+5250 vmc sa,bm+14400+a,6,24,80:vmc sa+144,7200+a,6,12,80:return
+5260 vmf bm+14400+a,0,6,24,80:return
+5270 vmc sa+216,bm+14400+a,6,24,80:vmc sa+360,7200+a,6,12,80:return
+# log (9 lines of 8 raster lines): scroll the bitmap 8 lines up, print t$ in the last line (27 characters)
+6000 vmc bm+13762,bm+13122,54,64,80,80
+6010 vmf bm+18242,0,54,8,80
+6020 vmp bm+18242,left$(t$,27):return
 # load level lv (block in levels.tab): files to bank 1, VRL chunks into VRAM, setter calls, monsters from the DMP
 7000 tp=ta+peek(ta+5+2*lv)+256*peek(ta+6+2*lv):nb=peek(tp):nv=peek(tp+1):nc=peek(tp+2):tp=tp+3
 7020 for i=1 to nb:gosub 7250:bload(f$),b1,u8:next

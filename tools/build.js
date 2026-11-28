@@ -178,9 +178,12 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
   const s2addr = {};
   let a = ADDR.s2;
   for (const n of lv.sprites) { s2addr[n] = a; a += spr[n].s2.length - 2; }
-  for (const [n, set] of Object.entries(P.sets)) {
-    calls.push(n in s2addr ? [9, set, 0, s2addr[n], bases[n], 0] : [9, set, 0, 0, 0, 0]);
+  for (let set = 0; set < 8; set++) {               // by number: names may share a number across levels
+    const n = lv.sprites.find((x) => P.sets[x] === set);
+    calls.push(n ? [9, set, 0, s2addr[n], bases[n], 0] : [9, set, 0, 0, 0, 0]);
   }
+  const dup = lv.sprites.filter((x, i) => lv.sprites.some((y, j) => j < i && P.sets[y] === P.sets[x]));
+  if (dup.length) throw new BuildError(`level ${lv.name}: sprite sets share a number: ${dup.join(', ')}`);
   calls.push([1, 1, 0, ADDR.dmp, ADDR.work, 0]);          // MAPINIT with automap, working copy
   for (const [n, f] of Object.entries(files)) wr(join(F, n), f);
 
@@ -220,7 +223,8 @@ export function levelTable(P, fixed, levels) {
     lv.calls.forEach(call);
   });
   const load = P.project.tab;
-  if (load + out.length > P.project.vrl_buf) throw new BuildError(`levels.tab ends at ${h4(load + out.length)}, VRL buffer from ${h4(P.project.vrl_buf)}`);
+  const end = load + out.length, vb = P.project.vrl_buf, ve = vb + P.project.vrl_max;
+  if (end > 0xD000 || (load < ve && end > vb) || load < P.project.prog_end) throw new BuildError(`levels.tab ${h4(load)}-${h4(end)} overlaps the program, the VRL buffer ${h4(vb)}-${h4(ve)} or $D000`);
   return Uint8Array.from([load & 255, load >> 8, ...out]);
 }
 
@@ -316,11 +320,11 @@ function budget(levels, log) {
 // Key hook for Z64K (no monitor there): keys come from the file "testkeys" (bank 0 $C000, 0-terminated, written by
 // tools/z64k_play.py into a copy of the disk) instead of GETKEY; when they run out the game writes $D7FF (debug
 // cartridge: the emulator ends with that exit code): 0 at a prompt, 100 + result at the end prompt (101 victory).
-// Before that it waits for two whole VDC frames (status bit 5 of $D600 = vertical blank): the frame dump of Z64K
-// shows the last rastered frame, which would not yet contain the last writes.
+// Before that it waits for 25 VDC frames (status bit 5 of $D600 = vertical blank): the frame dump of Z64K shows the
+// last rendered frame, and in warp mode Z64K does not render every frame (2 frames were not always enough).
 const KEYHOOK = `
 9900 if kz=0 then kz=1:ki=49152:bload"testkeys",b0,u8
-9910 k=peek(ki):ki=ki+1:if k=0 then bank 15:gosub 9930:gosub 9930:poke 55295,ex
+9910 k=peek(ki):ki=ki+1:if k=0 then bank 15:for j=1 to 25:gosub 9930:next:poke 55295,ex
 9920 k$=chr$(k):return
 9930 wait 54784,32,32:wait 54784,32:return
 `;

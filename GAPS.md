@@ -73,3 +73,13 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     VRAM by reflection; `tools/z64k_play.py` / `tools/z64k_visual.py` compare it per chunky pixel with the
     expected picture (game key hook instead of a monitor; the game waits two VDC frames before it exits, otherwise the
     frame dump lags one frame behind).
+27. **Split look in one mode needs project tooling only**: 3D view chunky (bitmap $0F) and HUD in a real bitmap
+    (optically 320 x 240, a logical pixel = 2 physical pixels x 1 line, 2 colours per 4 x 2 cell, fixed background
+    per region) work with VDC-BASIC and DBE unchanged. Missing in the suite: a HUD/bitmap converter with attribute
+    cells (`tools/mkhud.js`), a font rasteriser for TTF pixel fonts (`tools/mkfont.py`), a reference renderer for
+    bitmap + attributes (`vice_play.js` screenPng).
+28. **Wall styles are too expensive for small wall details**: a lever as front-only wall style costs 3.9 KB VRAM;
+    it became a floor item (sprite, ~0.3 KB). The 8 sprite set numbers are global, so crystal (caves) and lever
+    (crypt) share set 7; the build assigns sets per level by number.
+29. **Z64K renders not every frame in warp mode**: before its frame dump the game waits 25 VDC frames (vblank bit);
+    2 were not always enough.

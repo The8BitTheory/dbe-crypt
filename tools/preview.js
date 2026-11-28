@@ -17,7 +17,7 @@ const scenePath = join(B, level, 'scene.toml');
 const sc0 = V.loadScene(readFileSync(scenePath), (n) => new Uint8Array(readFileSync(join(B, level, n))), scenePath);
 const hud = decodeImage(new Uint8Array(readFileSync(join(B, 'gen', 'hud.png'))));
 const DIRS = 'NESW';
-const Z = 3, SW = 160 * Z, SH = 100 * Z, GAP = 6;
+const Z = 2, SW = 320 * Z, SH = 240 * Z, GAP = 6;                 // HUD picture is logical 320 x 240
 const img = { width: SW, height: shots.length * (SH + GAP), rgba: new Uint8Array(SW * shots.length * (SH + GAP) * 4) };
 shots.forEach((shot, k) => {
   const [view, ...objs] = shot.split('+');
@@ -30,12 +30,13 @@ shots.forEach((shot, k) => {
     return new V.Obj(oy * w + ox, +set, 0xFF, ph, 4);
   });
   const [vram] = V.renderView(sc, null);
-  const g = sc.dvg, gw = g.vw * 2, gh = g.vh, ox = 2, oy = 2;    // view window at (2, 2) of the screen
-  for (let yy = 0; yy < 100; yy++) for (let xx = 0; xx < 160; xx++) {
-    let c = hud.rgba.subarray(4 * (yy * 160 + xx), 4 * (yy * 160 + xx) + 4);
+  const g = sc.dvg, gw = g.vw * 4, gh = g.vh * 2, ox = 4, oy = 4;  // view at logical (4, 4), chunky pixel = 2 x 2
+  for (let yy = 0; yy < 240; yy++) for (let xx = 0; xx < 320; xx++) {
+    let c = hud.rgba.subarray(4 * (yy * 320 + xx), 4 * (yy * 320 + xx) + 4);
     if (xx >= ox && xx < ox + gw && yy >= oy && yy < oy + gh) {
-      const b = vram[(sc.ap + g.origin + (yy - oy) * g.stride + ((xx - ox) >> 1)) & 0xFFFF];
-      c = [...PALETTE[(xx - ox) & 1 ? b & 15 : b >> 4], 255];
+      const cx = (xx - ox) >> 1, cy = (yy - oy) >> 1;
+      const b = vram[(sc.ap + g.origin + cy * g.stride + (cx >> 1)) & 0xFFFF];
+      c = [...PALETTE[cx & 1 ? b & 15 : b >> 4], 255];
     }
     for (let j = 0; j < Z; j++) for (let i = 0; i < Z; i++) img.rgba.set(c, 4 * ((k * (SH + GAP) + yy * Z + j) * SW + xx * Z + i));
   }
