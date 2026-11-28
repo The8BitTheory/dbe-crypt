@@ -1,0 +1,129 @@
+format  = "dbemap"
+version = 1
+
+# Level 2: the Crystal Caves (16 x 16). Two halves separated by rock (column 8) and a crystal seam (column 7).
+#   West: start (1, 1) facing south, spiders, the vault KEY (5, 5), a potion (3, 9) and the TELEPORT pad (1, 14).
+#   East: the pad (9, 14) brings the party over, wisps patrol; the LOCKED vault door (13, 8) hides the BLUE
+#   CRYSTAL (11, 9) and the STAIRS DOWN (14, 10). A potion waits in the dead end (13, 14).
+# Wall styles: 1 cave, 2 crystal, 3 door, 4 stairs down. Tile indices follow the game convention (crypt.bas):
+# 0 wall, 1 corridor, 2/3 door, 4 stairs, 5 gate, 6 lever, 7 locked door, 8 shrine door; unused roles are plain
+# walls so that the indices stay the same in every map. 9 = crystal wall.
+[map]
+name    = "caves"
+start   = [1, 1]
+dir     = "S"
+outside = "wall"
+
+[tiles.wall]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.corridor]
+floor   = 1
+ceiling = 1
+
+[tiles.door_ns]
+walls   = [3, 1, 3, 1]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "blocksight", "occluding", "door", "automap"]
+
+[tiles.door_we]
+walls   = [1, 3, 1, 3]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "blocksight", "occluding", "door", "automap"]
+
+[tiles.stairs]
+walls = 4
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.unused_gate]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.unused_lever]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.locked_ns]
+walls   = [3, 1, 3, 1]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "blocksight", "occluding", "door", "automap"]
+
+[tiles.unused_shrine]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.crystal]
+walls = 2
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[legend]
+"#" = "wall"
+"." = "corridor"
+"C" = "crystal"
+">" = "stairs"
+"X" = "locked_ns"
+"T" = "corridor"
+"k" = { tile = "corridor", item = 1 }
+"p" = { tile = "corridor", item = 2 }
+"c" = { tile = "corridor", item = 3 }
+
+[layers]
+tiles = """
+################
+#......C#.....##
+#.###.CC#.###.##
+#.#....C#.#...##
+#.#.##.C#.#.####
+#...#k.C#...#.##
+###.###C###.#.##
+#.....#C#.....##
+#.###..C#.###X##
+#.#p##.C#.#c..##
+#....#.C#.#...>#
+###.##.C#.######
+#......C#.....##
+#.####.C#.###.##
+#T.....C#T###p##
+################
+"""
+
+# teleport pair (group 1): stepping onto one pad puts the party on the other
+[[events]]
+at    = [1, 14]
+type  = "teleport"
+param = 1
+
+[[events]]
+at    = [9, 14]
+type  = "teleport"
+param = 1
+
+# monsters: 3 spider, 4 wisp
+[[events]]
+at    = [3, 7]
+type  = "enemy"
+param = 3
+
+[[events]]
+at    = [6, 12]
+type  = "enemy"
+param = 3
+
+[[events]]
+at    = [11, 3]
+type  = "enemy"
+param = 4
+
+[[events]]
+at    = [12, 7]
+type  = "enemy"
+param = 4
+
+[[events]]
+at    = [11, 12]
+type  = "enemy"
+param = 3

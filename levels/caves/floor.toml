@@ -1,0 +1,17 @@
+format  = "dbetex"
+version = 1
+
+[texset]
+name       = "floor"
+kind       = "floor"
+geom       = "../../build/geom/crypt112.geom.json"
+dvg        = "../../build/geom/crypt112.dvg"
+out        = "../../build/caves"
+load       = 0xEE00
+vrl_load   = 0x9000
+pool_bytes = 36735
+fill_rows  = true
+
+[[style]]
+name = "cave"
+png  = "../../build/art/floor_cave.png"

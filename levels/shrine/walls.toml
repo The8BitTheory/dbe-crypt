@@ -1,0 +1,22 @@
+# Level 3, sky shrine. Wall styles: 1 shrine, 2 shrine door
+format  = "dbetex"
+version = 1
+
+[texset]
+name       = "walls"
+kind       = "wall"
+geom       = "../../build/geom/crypt112.geom.json"
+dvg        = "../../build/geom/crypt112.dvg"
+out        = "../../build/shrine"
+load       = 0x8000
+vrl_load   = 0x9000
+pool_bytes = 36735
+fill_rows  = true
+
+[[style]]
+name = "shrine"
+png  = "../../build/art/wall_shrine.png"
+
+[[style]]
+name = "shrine_door"
+png  = "../../build/art/wall_shrine_door.png"

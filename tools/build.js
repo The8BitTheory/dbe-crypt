@@ -44,7 +44,7 @@ function sh(cmd, { quiet = false } = {}) {
 }
 
 // bank 1 load addresses (DBE memory map); S2 sets are packed from $6000
-export const ADDR = { dmp: 0x4000, work: 0x5000, s2: 0x6000, s2_end: 0x8000, wall: 0x8000, dvg: 0xE800, floor: 0xEE00, ceil: 0xF600 };
+export const ADDR = { dbg: 0xFB80, dmp: 0x4000, work: 0x5000, s2: 0x6000, s2_end: 0x8000, wall: 0x8000, dvg: 0xE800, floor: 0xEE00, ceil: 0xF600 };
 
 // ------------------------------------------------------------------ tool steps
 
@@ -122,6 +122,15 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
   log(`level ${li} ${lv.name}:`);
   const tex = {};
   for (const k of ['walls', 'floor', 'ceil']) tex[k] = buildTex(join(dir, `${k}.toml`), out, log, warn);
+  let bg = null;
+  if (lv.background) {
+    const path = join(dir, lv.background), src = rd(path);
+    const r = T.buildBg(src, { path, resolve: fsResolve, out });
+    for (const [n, data] of Object.entries(r.files)) wr(join(out, n), data);
+    r.warnings.forEach(warn);
+    bg = { dbg: r.files[`${r.conf.name}.dbg`], vrl: r.files[`${r.conf.name}.vrl`], vram: r.vram.length, name: r.conf.name };
+    log(`  wallpaper ${r.conf.name}: VRAM ${bg.vram}, VRL ${r.stream.length}`);
+  }
   const spr = {};
   let s2a = ADDR.s2;
   for (const n of lv.sprites) {
@@ -143,6 +152,7 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
   files[name('.dmp')] = dmp; bank1.push(name('.dmp'));
   for (const k of ['walls', 'floor', 'ceil']) { files[name(`${k}.dts`)] = tex[k].dts; bank1.push(name(`${k}.dts`)); }
   for (const n of lv.sprites) { files[name(`${n}.s2`)] = spr[n].s2; bank1.push(name(`${n}.s2`)); }
+  if (bg) { files[name('bg.dbg')] = bg.dbg; bank1.push(name('bg.dbg')); }
   let base = poolStart;
   const bases = {};
   const addVrl = (key, file, u) => {
@@ -157,10 +167,12 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
   };
   for (const k of ['walls', 'floor', 'ceil']) addVrl(k, tex[k].vrl, tex[k].vram);
   for (const n of lv.sprites) addVrl(n, spr[n].vrl, spr[n].vram);
+  if (bg) addVrl('bg', bg.vrl, bg.vram);
   if (base > P.project.pool[1]) throw new BuildError(`level ${lv.name}: VRAM pool end ${base} > ${P.project.pool[1]}`);
   // setter calls F, X, Y, P0, P1, P2
   const calls = [
     [13, 0, 0, ADDR.wall, bases.walls, 0], [13, 1, 0, ADDR.floor, bases.floor, 0], [13, 2, 0, ADDR.ceil, bases.ceil, 0],
+    bg ? [14, 0, 1, ADDR.dbg, bases.bg, P.project.far_fill] : [14, 0, 0, 0, 0, 0],      // BGSET: wallpaper + far view
   ];
   const s2addr = {};
   let a = ADDR.s2;
@@ -175,6 +187,7 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
   const sc = ['format  = "dbeview"', 'version = 1', '', '[scene]', `dvg     = "${relative(out, geom.dvg)}"`,
     `map     = "${relative(out, join(dir, 'map.toml'))}"`, 'bgfill  = 0', `farfill = ${P.project.far_fill}`, ''];
   for (const k of ['walls', 'floor', 'ceil']) sc.push(`[${k}]`, `dts = "${k}.dts"`, `vrl = "${k}.vrl"`, `base = ${bases[k]}`, '');
+  if (bg) sc.push('[background]', `dbg = "${bg.name}.dbg"`, `vrl = "${bg.name}.vrl"`, `base = ${bases.bg}`, '');
   for (const n of lv.sprites) sc.push('[[sprites]]', `set = ${P.sets[n]}`, `s2  = "${n}.s2"`, `vrl = "${n}.vrl"`, `base = ${bases[n]}`, '');
   sc.push('[items]');
   for (const [it, n] of Object.entries(P.items)) sc.push(`"${it}" = ${P.sets[n]}`);
@@ -185,23 +198,29 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
 
 // ------------------------------------------------------------------ BASIC
 
-/** DATA lines 60000 ff.: global setup, then per level (RESTORE 60100 + 100 * (level - 1)) */
-export function dataLines(P, fixed, levels) {
-  const L = [];
-  const q = (s) => `"${s}"`;
-  L.push(`60000 data ${levels.length},${fixed.font_base},${fixed.hud_rows}`);
-  L.push(`60001 data ${fixed.calls.length}`);
-  fixed.calls.forEach((c, i) => L.push(`${60002 + i} data ${c.join(',')}`));
+/** Level table levels.tab (bank 0 at P.project.tab, read by crypt.bas with PEEK; replaces DATA lines, which cost
+ *  2 KB in the compiled program). Layout: nl, font base (word), HUD rows, number of fixed calls, nl words offset of
+ *  the level blocks, fixed calls; level block: nb, nv, nc, nb names (length + PETSCII), nv (name, VRAM base word),
+ *  nc calls. A call is 9 bytes: F, X, Y, P0, P1, P2 (words). */
+export function levelTable(P, fixed, levels) {
+  const out = [];
+  const w = (v) => out.push(v & 255, (v >> 8) & 255);
+  const nm = (s) => { out.push(s.length); for (const ch of s.toUpperCase()) out.push(ch.charCodeAt(0)); };
+  const call = (c) => { out.push(c[0], c[1], c[2]); w(c[3]); w(c[4]); w(c[5]); };
+  out.push(levels.length); w(fixed.font_base); out.push(fixed.hud_rows, fixed.calls.length);
+  const ofs = out.length;
+  levels.forEach(() => w(0));
+  fixed.calls.forEach(call);
   levels.forEach((lv, i) => {
-    const n0 = 60100 + 100 * i;
-    L.push(`${n0} data ${q(lv.name)},${lv.bank1.length},${lv.vrls.length},${lv.calls.length}`);
-    let n = n0 + 1;
-    for (const f of lv.bank1) L.push(`${n++} data ${q(f)}`);
-    for (const [f, a] of lv.vrls) L.push(`${n++} data ${q(f)},${a}`);
-    for (const c of lv.calls) L.push(`${n++} data ${c.join(',')}`);
-    if (n >= n0 + 100) throw new BuildError(`level ${lv.name}: more than 99 DATA lines`);
+    out[ofs + 2 * i] = out.length & 255; out[ofs + 2 * i + 1] = out.length >> 8;
+    out.push(lv.bank1.length, lv.vrls.length, lv.calls.length);
+    lv.bank1.forEach(nm);
+    for (const [f, a] of lv.vrls) { nm(f); w(a); }
+    lv.calls.forEach(call);
   });
-  return L.join('\n') + '\n';
+  const load = P.project.tab;
+  if (load + out.length > P.project.vrl_buf) throw new BuildError(`levels.tab ends at ${h4(load + out.length)}, VRL buffer from ${h4(P.project.vrl_buf)}`);
+  return Uint8Array.from([load & 255, load >> 8, ...out]);
 }
 
 function tok(bas, prg, start = null) {
@@ -228,7 +247,7 @@ function program(P, full, { compiled = false } = {}) {
   sh(['python3', '-B', join(VDC, 'test', 'blitzprep.py'), full, prep]);
   tok(prep, src);
   rmSync(cdir, { recursive: true, force: true });
-  const c = spawnSync(process.execPath, [blitzc, src, cdir, '--name', 'CRYPT', '--runtime', process.env.BLITZ_RUNTIME || 'improved'], { encoding: 'utf8' });
+  const c = spawnSync(process.execPath, [blitzc, src, cdir, '--name', 'CRYPT', '--runtime', process.env.BLITZ_RUNTIME || P.project.blitz_runtime || 'improved'], { encoding: 'utf8' });
   const prg = join(cdir, 'c.prg');
   if (c.status || !existsSync(prg)) throw new BuildError(`Blitz! rc ${c.status}: ${(c.stdout || '') + (c.stderr || '')}`);
   const size = statSync(prg).size - 2;
@@ -311,7 +330,6 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
   const fixed = {
     font_base: P.project.pool[0], hud_rows: H.rows, files: { ...H.files, 'view.dvg': rd(geom.dvg) },
     calls: [[11, 0, 0, P.project.pool[0], P.project.pool[1], 0], [12, 0, 0, ADDR.dvg, 65535, 0],
-      [14, 0, 0, 0, 0, 0],
       ...Object.entries(P.items).map(([it, n]) => [10, +it, P.sets[n] + 1, 0, 0, 0])],
   };
   const levels = P.level.map((lv, i) => buildLevel(P, i + 1, lv, geom, poolStart, log, warn));
@@ -322,8 +340,13 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
   if (doBudget && budget(levels, log)) throw new BuildError('budget: views with A != 0');
   let src = readFileSync(join(ROOT, P.project.program), 'utf8');
   if (test) src = src.replace(':trap 9000', '');      // errors reach the BASIC error vector (tools/vice_play.js)
+  if (process.env.CRYPT_FS !== undefined) src = src.replace('3 fs=1:', `3 fs=${process.env.CRYPT_FS}:`);   // measurements
   const full = join(GEN, 'crypt-full.bas');
-  writeFileSync(full, src + '\n' + dataLines(P, fixed, levels));
+  writeFileSync(full, src);
+  const tab = levelTable(P, fixed, levels);
+  wr(join(F, 'levels.tab'), tab);
+  fixed.files['levels.tab'] = tab;
+  log(`levels.tab: ${tab.length - 2} bytes at ${h4(P.project.tab)}`);
   if (disk) {
     const all = { ...fixed.files };
     for (const l of levels) Object.assign(all, l.files);

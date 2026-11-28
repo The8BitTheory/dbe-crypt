@@ -113,12 +113,36 @@ export function flatAtlas(geom, spec, kind) {
   return im;
 }
 
+/** night sky panorama: stars, cyclic mountain silhouette, moon */
+export function background(geom, spec) {
+  const W = 2 * geom.viewport.width_px, H = spec.rows;
+  const im = newImage(W, H);
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(im, x, y, spec.sky);
+  for (let i = 0; i < W / 3; i++) {
+    const x = Math.floor(rnd() * W), y = Math.floor(rnd() * (spec.horizon - 4));
+    put(im, x, y, spec.stars[Math.floor(rnd() * spec.stars.length)]);
+  }
+  const mx = Math.floor(W * 0.3), my = 6, r = 4;                  // crescent moon
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    if (x * x + y * y <= r * r && (x - 2) * (x - 2) + (y + 1) * (y + 1) > r * r * 0.7) put(im, mx + x, my + y, spec.moon);
+  }
+  for (let x = 0; x < W; x++) {
+    const t = 2 * Math.PI * x / W;
+    const h = 6 + 3 * Math.sin(2 * t) + 2 * Math.sin(5 * t + 1) + 1.5 * Math.sin(11 * t + 2);
+    for (let y = Math.round(spec.horizon - h); y < H; y++) put(im, x, y, y >= spec.horizon + 4 ? 0 : spec.mountains);
+  }
+  return im;
+}
+
 export function spriteSheet(spec) {
-  const sc = spec.scale, w = 12 * sc, h = 12 * sc, gap = 4;
+  // lift: floating monsters; the foot point must lie inside the picture (dbespr), so transparent rows are added below
+  const sc = spec.scale, w = 12 * sc, lift = spec.lift || 0, h = 12 * sc + lift, gap = 4;
   const im = newImage(spec.tiles.length * (w + gap), h);
   const boxes = spec.tiles.map((name, i) => {
     blit(im, tile(name), i * (w + gap), 0, sc, sc);
-    return { box: [i * (w + gap), 0, w, h], foot: [w >> 1, h - 1 + (spec.lift || 0)], phase: i };
+    return { box: [i * (w + gap), 0, w, h], foot: [w >> 1, h - 1], phase: i };
   });
   return { im, boxes };
 }
@@ -132,6 +156,7 @@ export function main(argv) {
   for (const [n, s] of Object.entries(art.wall)) w(`wall_${n}.png`, wallAtlas(geom, s));
   for (const [n, s] of Object.entries(art.floor)) w(`floor_${n}.png`, flatAtlas(geom, s, 'floor'));
   for (const [n, s] of Object.entries(art.ceil)) w(`ceil_${n}.png`, flatAtlas(geom, s, 'ceil'));
+  for (const [n, s] of Object.entries(art.background || {})) w(`bg_${n}.png`, background(geom, s));
   for (const [n, s] of Object.entries(art.sprite)) {
     const { im, boxes } = spriteSheet(s);
     w(`spr_${n}.png`, im);

@@ -2,7 +2,7 @@
 # Step-based: moving, attacking, casting, using and drinking take a turn, then the monsters act. Turning is free.
 # Keys: W/S forward/back, A/D sideways, Q/E turn, 1 Bram attacks, 2 Odo casts a spark (range 3, 2 MP),
 #       SPACE use (door, lever, stairs, shrine door), P drink a potion, R rest one turn, X quit.
-# tools/build.js appends DATA lines 60000 ff. (files, VRAM bases, setter calls per level) to this program.
+# tools/build.js writes levels.tab (files, VRAM bases, setter calls per level), loaded to bank 0 $8C00 (TA).
 # Rules for Blitz! (blitzprep.py): no VDC-BASIC instruction directly after THEN/ELSE, no variables Q0-Q9.
 # Reserved names to avoid: ST, TI, DS, ER, EL and anything starting with a keyword.
 #
@@ -24,24 +24,25 @@
 140 rgo 25,128
 150 rgw 36,0:rgw dec("1a"),dec("ff")
 160 vmf 46335,15,16000:vmf 62335,0,3200
-# fixed part: HUD picture, font + icon stash, geometry, buffer, pool, items (DATA 60000 ff.)
-200 restore 60000:read nl,fb,hr:sa=fb+1728
+# fixed part: level table, HUD picture, font + icon stash, geometry, buffer, pool, items
+200 bload"levels.tab",b0,u8:if ds<>0 then 9100
+205 ta=35840:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1728
 210 bload"hud.vrl",b0,u8:rxv 36869,0
 220 bload"font.vrl",b0,u8:rxv 36869,fb
 230 bload"view.dvg",b1,u8:if ds<>0 then 9100
 240 vcs fb,3,6
 250 f=15:x=1:y=0:p0=4864:p1=7168:p2=0:gosub 9500:if a<>0 then 9100
-260 read n:for i=1 to n:read f,x,y,p0,p1,p2:gosub 9500:if a<>0 then 9100
+260 n=peek(ta+4):tp=ta+5+2*nl:for i=1 to n:gosub 7200:gosub 9500:if a<>0 then 9100
 270 next
 # tables: directions, monster types (name, hp, damage low, damage span)
 300 dim dx(3),dy(3),mt(7),mc(7),mh(7),ma(7),tn$(5),th(5),tl(5),tr(5),hp(1),hm(1),nm$(1)
 310 restore 330:for i=0 to 3:read dx(i),dy(i):next
 320 for i=1 to 5:read tn$(i),th(i),tl(i),tr(i):next
 330 data 0,-1, 1,0, 0,1, -1,0
-340 data "skeleton",8,1,3, "slime",5,1,2, "spider",7,2,2, "wisp",4,2,3, "demon",30,3,4
+340 data "skeleton",8,1,3, "slime",5,1,2, "spider",7,2,2, "wisp",4,2,3, "demon",24,3,4
 # party
 400 nm$(0)="bram":nm$(1)="odo":hm(0)=30:hm(1)=16:hp(0)=30:hp(1)=16:mm=12:mp=12
-410 ky=0:cr=0:po=1:tc=0:lv=1
+410 ky=0:cr=0:po=1:tc=0:lv=1:poke 3066,0
 420 for k=0 to 1:vmp (30+38*k)*80+60,nm$(k):next
 430 gosub 5000:gosub 5100:gosub 5200
 500 gosub 7000
@@ -68,7 +69,7 @@
 2210 pc=peek(3072)+256*peek(3073)
 2220 if ac=4 then dr=(dr+3) and 3:goto 2400
 2230 if ac=5 then dr=(dr+1) and 3:goto 2400
-2240 if x=0 then tu=1:gosub 4600:goto 2500
+2240 if x=0 then tu=1:ev=peek(3076)+256*peek(3077):gosub 4600:gosub 4950:goto 2500
 2250 if x=2 then t$="something blocks.":gosub 6000:goto 2400
 2260 if ac<>0 then 2400
 2270 gosub 4200:if ct=4 then gosub 4400
@@ -80,7 +81,9 @@
 2530 if hp(0)<=0 and hp(1)<=0 then 8000
 2540 if wn then 8500
 2550 gosub 3000:goto 2000
-# picture: object list, VIEW, VCL, compass
+# picture: object list, VIEW, VCL, compass; state probe $0BF0-$0BF7 for tools/vice_play.js --bot
+# (party cell lo/hi, direction, level, HP Bram, HP Odo, MP, potions); $0BF8/9 DS/A at a load error,
+# $0BFA result (1 victory, 2 defeat)
 3000 n=0:for i=0 to 7:if mh(i)<=0 then 3020
 3010 b=3153+6*n:t=mc(i):hh=int(t/256):poke b,t-256*hh:poke b+1,hh:poke b+2,mt(i)-1:poke b+3,255:poke b+4,ma(i):poke b+5,4:n=n+1
 3020 next:poke 3152,n
@@ -90,7 +93,8 @@
 3060 if fs then slow
 3070 vmp 81*80+60,mid$("nesw",dr+1,1)
 3080 for i=0 to 7:if mh(i)>0 then ma(i)=tc and 1
-3090 next:return
+3090 next
+3095 hh=int(pc/256):poke 3056,pc-256*hh:poke 3057,hh:poke 3058,dr:poke 3059,lv:poke 3060,hp(0):poke 3061,hp(1):poke 3062,mp:poke 3063,po:return
 # monsters: adjacent -> attack, within 5 -> step towards the party
 3500 px=pc-w*int(pc/w):py=int(pc/w)
 3510 for i=0 to 7:if mh(i)<=0 then 3590
@@ -107,7 +111,7 @@
 3600 k=0:if hp(0)<=0 or (rnd(1)>0.7 and hp(1)>0) then k=1
 3610 dm=tl(mt(i))+int(rnd(1)*(tr(mt(i))+1)):ma(i)=2
 3620 hp(k)=hp(k)-dm:if hp(k)<0 then hp(k)=0
-3630 t$=tn$(mt(i))+" hits "+nm$(k)+str$(dm):gosub 6000
+3630 t$=tn$(mt(i))+" hits "+nm$(k):gosub 6000
 3640 gosub 5000:if hp(k)=0 then t$=nm$(k)+" falls!":gosub 6000
 3650 return
 # can a monster enter cell c? (not solid, no other monster, not the party)
@@ -159,7 +163,7 @@
 # lever: every gate of the level (tile 5 in the DMP tile layer) opens
 4700 t$="click.":gosub 6000:n=0
 4710 for c=0 to w*h-1:bank 1:g=peek(16408+c):bank 0:if g=5 then fc=c:x=1:gosub 9700:n=n+1
-4720 next:if n then t$="a gate grinds open.":goto 6000
+4720 next:if n then t$="a gate grinds up.":goto 6000
 4730 return
 # monster in cell fc -> mi (-1 = none)
 4800 mi=-1:for j=0 to 7:if mh(j)>0 and mc(j)=fc then mi=j
@@ -170,6 +174,13 @@
 4920 if mh(mi)>0 then return
 4930 t$=tn$(mt(mi))+" is slain.":gosub 6000:if mt(mi)=5 then wn=1
 4940 mh(mi)=0:return
+# teleport: event ev of the new position (DMP event table in bank 1) with type 2 -> other cell of the same group
+4950 if ev=65535 then return
+4960 bank 1:eo=16384+peek(16402)+256*peek(16403):ne=peek(16390)+256*peek(16391):a=eo+4*ev
+4970 if peek(a+2)<>2 then bank 0:return
+4980 g=peek(a+3):c=pc:for i=0 to ne-1:a=eo+4*i:if peek(a+2)=2 and peek(a+3)=g and peek(a)+256*peek(a+1)<>pc then c=peek(a)+256*peek(a+1)
+4990 next:bank 0:if c=pc then return
+4995 p0=c:f=2:x=dr:y=0:p1=0:p2=0:gosub 9500:pc=c:t$="the world spins!":goto 6000
 # HP bars (24 rows, filled from the bottom), dead portrait. VMF/VMC with reps 0 means 256: never pass 0
 5000 for j=0 to 1:f=int(24*hp(j)/hm(j)):a=(4+38*j)*80+73
 5010 if f<24 then gosub 5040
@@ -197,29 +208,30 @@
 6000 vmc 87*80+2,81*80+2,54,30,80,80
 6010 vmf 111*80+2,0,54,6,80
 6020 vmp 111*80+2,left$(t$,18):return
-# load level lv: DATA 60100 + 100 * (lv - 1): files to bank 1, VRL chunks into VRAM, setter calls, monsters
-7000 on lv goto 7001,7002,7003
-7001 restore 60100:goto 7010
-7002 restore 60200:goto 7010
-7003 restore 60300
-7010 read n$,nb,nv,nc
-7020 for i=1 to nb:read f$:bload(f$),b1,u8:next
-7030 for i=1 to nv:read f$,v:bload(f$),b0,u8:rxv 36869,v:next
+# load level lv (block in levels.tab): files to bank 1, VRL chunks into VRAM, setter calls, monsters from the DMP
+7000 tp=ta+peek(ta+3+2*lv)+256*peek(ta+4+2*lv):nb=peek(tp):nv=peek(tp+1):nc=peek(tp+2):tp=tp+3
+7020 for i=1 to nb:gosub 7250:bload(f$),b1,u8:next
+7030 for i=1 to nv:gosub 7250:v=peek(tp)+256*peek(tp+1):tp=tp+2:bload(f$),b0,u8:rxv 36869,v:next
 7040 if ds<>0 then 9100
-7050 for i=1 to nc:read f,x,y,p0,p1,p2:gosub 9500:if a<>0 then 9100
+7050 for i=1 to nc:gosub 7200:gosub 9500:if a<>0 then 9100
 7060 next:w=x:h=y:pc=peek(3072)+256*peek(3073):dr=peek(3074)
 7070 for i=0 to 7:mh(i)=0:next:n=0:bank 1
 7080 ne=peek(16390)+256*peek(16391):eo=16384+peek(16402)+256*peek(16403)
 7090 for i=0 to ne-1:a=eo+4*i:if peek(a+2)=1 and n<8 then gosub 7150
 7100 next:bank 0:return
 7150 mc(n)=peek(a)+256*peek(a+1):mt(n)=peek(a+3):mh(n)=th(mt(n)):ma(n)=0:n=n+1:return
+# one setter call (9 bytes at tp) -> f, x, y, p0, p1, p2
+7200 f=peek(tp):x=peek(tp+1):y=peek(tp+2):p0=peek(tp+3)+256*peek(tp+4):p1=peek(tp+5)+256*peek(tp+6)
+7210 p2=peek(tp+7)+256*peek(tp+8):tp=tp+9:return
+# one file name (length + characters at tp) -> f$
+7250 n=peek(tp):f$="":for j=1 to n:f$=f$+chr$(peek(tp+j)):next:tp=tp+n+1:return
 # end
-8000 t$="the party has fallen.":gosub 6000:goto 8900
-8500 t$="the crypt is free.":gosub 6000:t$="victory!":gosub 6000
+8000 t$="the party falls.":gosub 6000:poke 3066,2:goto 8900
+8500 t$="the crypt is free.":gosub 6000:t$="victory!":gosub 6000:poke 3066,1
 8900 poke 208,0:poke 3071,2:getkey k$
 8990 slow:graphic 0:end
 9000 trap:slow:graphic 0:print"?error";er;"in line";el:end
-9100 trap:slow:graphic 0:print"load or setup error, ds=";ds;" a=";a:end
+9100 poke 3064,ds:poke 3065,a:trap:slow:graphic 0:print"load or setup error, ds=";ds;" a=";a:end
 # engine call F, X, Y with P0-P2 in the parameter block
 9500 poke 3072,p0-256*int(p0/256):poke 3073,int(p0/256):poke 3074,p1-256*int(p1/256):poke 3075,int(p1/256)
 9505 poke 3076,p2-256*int(p2/256):poke 3077,int(p2/256)

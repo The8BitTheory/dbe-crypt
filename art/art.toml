@@ -56,6 +56,7 @@ dark = 2                            # light radius: from depth 2 on nothing is p
 [floor.cave]
 tile = "cave-14"
 n    = 2
+dark = 2
 
 [floor.shrine]
 tile = "floors-12"
@@ -65,12 +66,20 @@ n    = 2
 rows = [0x10, 0x10, 0x00, 0x00]     # 0x11 alone would look like the unpainted template
 
 [ceil.cave]
-tile = "cave-11"
-n    = 2
+rows = [0x10, 0x10, 0x00, 0x00]
 
 [ceil.shrine]
-tile = "ceiling-1"
-n    = 2
+rows = [0xAA, 0xA0, 0x00, 0x00]     # dark purple vault
+
+# ---------------------------------------------------------------- wallpaper (sky): procedural night sky with
+# mountains. Width = 2 * view width in pixels (P = 2 * VW bytes, cyclic; offsets auto), rows from y0 = 0.
+[background.night]
+rows      = 36
+horizon   = 26                      # first row of the mountain foot (geometry horizon band 18-35)
+sky       = 2
+stars     = [15, 14, 7]
+mountains = 1
+moon      = 13
 
 # ---------------------------------------------------------------- sprites: 4 phases = idle, idle 2, attack, hurt
 [sprite.skeleton]
@@ -88,7 +97,7 @@ scale = 4
 [sprite.wisp]
 tiles = ["monsters2-116", "monsters2-117", "monsters2-118", "monsters2-119"]
 scale = 4
-lift  = 10                          # floats: foot point below the picture
+lift  = 4                           # floats: foot point below the picture
 
 [sprite.demon]
 tiles = ["monsters-4", "monsters-5", "monsters-6", "monsters-7"]

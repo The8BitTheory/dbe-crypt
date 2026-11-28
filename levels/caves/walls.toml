@@ -1,0 +1,30 @@
+# Level 2, crystal caves. Wall styles: 1 cave, 2 crystal, 3 door (locked vault door), 4 stairs down
+format  = "dbetex"
+version = 1
+
+[texset]
+name       = "walls"
+kind       = "wall"
+geom       = "../../build/geom/crypt112.geom.json"
+dvg        = "../../build/geom/crypt112.dvg"
+out        = "../../build/caves"
+load       = 0x8000
+vrl_load   = 0x9000
+pool_bytes = 36735
+fill_rows  = true
+
+[[style]]
+name = "cave"
+png  = "../../build/art/wall_cave.png"
+
+[[style]]
+name = "crystal"
+png  = "../../build/art/wall_crystal.png"
+
+[[style]]
+name = "crypt_door"
+png  = "../../build/art/wall_crypt_door.png"
+
+[[style]]
+name = "stairs_down"
+png  = "../../build/art/wall_stairs_down.png"

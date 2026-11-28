@@ -1,0 +1,100 @@
+format  = "dbemap"
+version = 1
+
+# Level 3: the Sky Shrine (16 x 16). A courtyard under the night sky (no ceiling: the wallpaper shows) around the
+# shrine. Its door (8, 9) opens only with the blue crystal; inside waits the demon. Slaying it wins the game.
+# Wall styles: 1 shrine, 2 shrine door. Tile indices follow the game convention (see caves/map.toml); 9 courtyard.
+[map]
+name    = "shrine"
+start   = [7, 14]
+dir     = "N"
+outside = "wall"
+
+[tiles.wall]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.corridor]                # inside the shrine: floor and vault
+floor   = 1
+ceiling = 1
+
+[tiles.unused_door_ns]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.unused_door_we]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.unused_stairs]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.unused_gate]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.unused_lever]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.unused_locked]
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
+
+[tiles.shrine_door]
+walls   = [2, 1, 2, 1]
+floor   = 1
+ceiling = 1
+flags   = ["solid", "blocksight", "occluding", "door", "automap"]
+
+[tiles.court]                   # open sky
+floor = 1
+
+[legend]
+"#" = "wall"
+"." = "corridor"
+"," = "court"
+"S" = "shrine_door"
+"p" = { tile = "court", item = 2 }
+
+[layers]
+tiles = """
+################
+#p,,,,,,,,,,,,,#
+#,#,,,,,,,,,,#,#
+#,,,,######,,,,#
+#,,,,#....#,,,,#
+#,#,,#....#,,#,#
+#,,,,#....#,,,,#
+#,,,,##..##,,,,#
+#,#,,#....#,,#,#
+#,,,,###S##,,,,#
+#,,,,,,,,,,,,,,#
+#,#,,,,,,,,,,#,#
+#,,,,,,,,,,,,,,#
+#,,,,,,p,,,,,,,#
+#,,,,,,,,,,,,,p#
+################
+"""
+
+# monsters: 1 skeleton, 4 wisp, 5 demon
+[[events]]
+at    = [3, 4]
+type  = "enemy"
+param = 4
+
+[[events]]
+at    = [12, 11]
+type  = "enemy"
+param = 4
+
+[[events]]
+at    = [12, 4]
+type  = "enemy"
+param = 1
+
+[[events]]
+at    = [7, 5]
+type  = "enemy"
+param = 5

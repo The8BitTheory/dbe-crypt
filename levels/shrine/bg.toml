@@ -1,0 +1,17 @@
+format  = "dbebg"
+version = 1
+
+# Night sky over the shrine courtyard (tools/mkart.js [background.night]): 224 x 36 pixels, P = 112 bytes = 2 * VW,
+# cyclic, a quarter per viewing direction. Shown where a cell has no ceiling and, with far-view fill on, in the far view.
+[background]
+name     = "night"
+geom     = "../../build/geom/crypt112.geom.json"
+png      = "../../build/art/bg_night.png"
+y0       = 0
+offsets  = "auto"
+wrap     = true
+above    = 2
+below    = 0
+out      = "../../build/shrine"
+load     = 0xFB80
+vrl_load = 0x9000

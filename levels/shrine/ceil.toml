@@ -1,0 +1,17 @@
+format  = "dbetex"
+version = 1
+
+[texset]
+name       = "ceil"
+kind       = "ceiling"
+geom       = "../../build/geom/crypt112.geom.json"
+dvg        = "../../build/geom/crypt112.dvg"
+out        = "../../build/shrine"
+load       = 0xF600
+vrl_load   = 0x9000
+pool_bytes = 36735
+fill_rows  = true
+
+[[style]]
+name = "shrine"
+png  = "../../build/art/ceil_shrine.png"

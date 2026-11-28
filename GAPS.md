@@ -1,6 +1,6 @@
 # Tooling gaps found while building Crystal Crypt (DBE 0.2 + VDC-BASIC v3)
 
-As of 2026-11-27, work in progress (the game program is not written yet).
+As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walkthrough bot wins in VICE.
 
 1. **No generic project build.** `demo/build.js` is tailored to the demo (fixed file names, DATA line check).
    A game has to write its own: layout of bank 1 and the VRAM pool, disk, tokenising, Blitz!. Here: `tools/build.js` + `project.toml`.
@@ -34,3 +34,24 @@ As of 2026-11-27, work in progress (the game program is not written yet).
     view + objects for a list of positions.
 11. `map.outside` is mandatory but not mentioned in the manual's quick map example (minor).
 12. "VMS bound 2421/1300" is reported for the walls without saying whether that is an error.
+17. **Sprite foot point must lie inside the picture** (dbespr): floating monsters (wisp) need transparent padding
+    rows below the picture to be lifted. Images above the window top only warn.
+18. **Tile indices are per map**, but game logic needs stable roles (door, lever, stairs ...). Every map repeats the
+    same tile order with placeholder tiles. A shared tile table (or named roles in the DMP) is missing.
+19. **The chunky screen of the DBE setup is 160 x 120** (register 6 = 120), not 160 x 100 as the demo comments
+    suggest; rows 100-119 are visible. Not documented.
+20. **No game-side test harness.** DBE's VICE tests are tied to the demo. This project needed: a play harness with
+    key injection, VRAM screenshots, error/BRK/direct-mode detection (`tools/vice_play.js`), a state probe in the
+    game, a route planner and a walkthrough bot. The BASIC error vector must be read after boot, CHRIN is also
+    called by DS reads, END reaches the error vector with code 128.
+21. **Blitz! compiler limit below the real one**: with the improved runtime the compiler fails with
+    `ILLEGAL QUANTITY` as soon as the program end passes $7FFF (16-bit integer arithmetic in the compiler), although
+    the memory map allows up to $9000. Generated DATA lines cost 2.1 KB compiled; moved to a binary `levels.tab`.
+    Line numbers of RESTORE targets above 32767 are suspect too.
+22. **VMF/VMC with reps 0 means 256** (documented for count, not obvious for reps): a full HP bar overwrote the
+    font. A guard or a warning in VDC-BASIC would help.
+23. **No profiler for the game loop.** Breakdown engine / VCL / BASIC needed custom breakpoints. Result
+    (docs/measurements.md): engine + VCL ~90 k cycles per frame, but every VDC-BASIC statement in the compiled program
+    costs ~20 k because Blitz! hands it to the interpreter; HUD updates are expensive.
+24. **No HUD/UI layer**: bars, icons, log scrolling, text are hand-written VMF/VMC/VMP with hard-coded addresses
+    shared between mkhud.js and crypt.bas by convention only.
