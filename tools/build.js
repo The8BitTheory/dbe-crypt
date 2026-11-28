@@ -25,6 +25,7 @@ const M = await lib('core/map.js');
 const VRL = await lib('core/vrl.js');
 const { parseToml } = await lib('core/io/toml.js');
 const { encodePng } = await lib('core/io/png.js');
+const { decodeImage } = await lib('core/io/image.js');
 
 const B = join(ROOT, 'build');
 const F = join(B, 'files');
@@ -117,6 +118,38 @@ export function splitVrl(file, max, load) {
   return chunks;
 }
 
+// ------------------------------------------------------------------ overlays (decals drawn by the game)
+
+const VIEWDIR = { S: 0, W: 1, N: 2, E: 3 };          // face -> viewing direction that sees it head-on
+
+/** Patches of one overlay: for depth 1-3 the bytes of the straight-ahead front (s = 0) where the atlas wall.<art>
+ *  differs from wall.<base>, as an opaque rectangle; dst = offset in the view buffer (stride = VW). */
+export function overlayPatches(geomJson, ov) {
+  const g = JSON.parse(readFileSync(geomJson, 'utf8'));
+  const img = (n) => decodeImage(rd(join(B, 'art', `wall_${n}.png`)));
+  const A = img(ov.art), Bs = img(ov.base);
+  const idx = (im, x, y) => { const o = 4 * (y * im.width + x); return T.nearest([im.rgba[o], im.rgba[o + 1], im.rgba[o + 2]])[0]; };
+  const out = [];
+  for (let d = 1; d <= 3; d++) {
+    const e = g.elements.find((x) => x.name === `front_d${d}_s+0`);
+    const [ax, ay] = e.atlas, [rx, ry, rw, rh] = e.rect;
+    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+    for (let r = 0; r < rh; r++) for (let px = 0; px < 2 * rw; px++) {
+      const o = 4 * ((ay + r) * A.width + ax + px);
+      if (A.rgba[o] !== Bs.rgba[o] || A.rgba[o + 1] !== Bs.rgba[o + 1] || A.rgba[o + 2] !== Bs.rgba[o + 2]) {
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, r); y1 = Math.max(y1, r);
+      }
+    }
+    if (x1 < 0) { out.push({ w: 0, h: 0, dst: 0, data: [] }); continue; }
+    const b0 = x0 >> 1, b1 = x1 >> 1, data = [];
+    for (let r = y0; r <= y1; r++) for (let b = b0; b <= b1; b++) {
+      data.push((idx(A, ax + 2 * b, ay + r) << 4) | idx(A, ax + 2 * b + 1, ay + r));
+    }
+    out.push({ w: b1 - b0 + 1, h: y1 - y0 + 1, dst: (ry + y0) * g.viewport.stride + rx + b0, data });
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ levels
 
 function buildLevel(P, li, lv, geom, poolStart, log, warn) {
@@ -171,6 +204,23 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
   for (const k of ['walls', 'floor', 'ceil']) addVrl(k, tex[k].vrl, tex[k].vram);
   for (const n of lv.sprites) addVrl(n, spr[n].vrl, spr[n].vram);
   if (bg) addVrl('bg', bg.vrl, bg.vram);
+  // overlays: all patches in one VRL; table entries [cell, viewing direction, 3 x (src, dst, w, h)]
+  const ovs = [];
+  if ((lv.overlays || []).length) {
+    if (!P.project.view_buffer) throw new BuildError(`level ${lv.name}: overlays need view_buffer`);
+    const bytes = [];
+    for (const ov of lv.overlays) {
+      const ps = overlayPatches(geom.json, ov);
+      const ent = { cell: ov.cell[1] * m.width + ov.cell[0], dir: VIEWDIR[ov.face], p: [] };
+      for (const p of ps) { ent.p.push({ off: bytes.length, dst: p.dst, w: p.w, h: p.h }); bytes.push(...p.data); }
+      ovs.push(ent);
+      log(`  overlay ${ov.name}: ${ps.map((p) => `${p.w}x${p.h}`).join(', ')} (bytes x rows, depth 1-3)`);
+    }
+    const st = VRL.encode(Uint8Array.from(bytes));
+    const obase = base;
+    addVrl('ovl', VRL.packFile(st, P.project.vrl_buf), bytes.length);
+    for (const e of ovs) for (const p of e.p) p.src = obase + p.off;
+  }
   if (base > P.project.pool[1]) throw new BuildError(`level ${lv.name}: VRAM pool end ${base} > ${P.project.pool[1]}`);
   // setter calls F, X, Y, P0, P1, P2
   const calls = [
@@ -199,7 +249,7 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
   for (const [it, n] of Object.entries(P.items)) sc.push(`"${it}" = ${P.sets[n]}`);
   wr(join(out, 'scene.toml'), sc.join('\n') + '\n');
 
-  return { name: lv.name, files, bank1, vrls, calls, pool_end: base, map: { w: m.width, h: m.height } };
+  return { name: lv.name, files, bank1, vrls, calls, ovs, pool_end: base, map: { w: m.width, h: m.height } };
 }
 
 // ------------------------------------------------------------------ BASIC
@@ -207,8 +257,9 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
 /** Level table levels.tab (bank 0 at P.project.tab, read by crypt.bas with PEEK; replaces DATA lines, which cost
  *  2 KB in the compiled program). Layout: nl, font base (word), HUD rows, number of fixed calls, VIEW list buffer
  *  start (word, VCL address VB), off-screen view buffer (word, 0 = none), VW, VH, screen address of the view (word);
- *  then nl words offset of the level blocks, fixed calls (BUFSET first); level block: nb, nv, nc, nb names (length + PETSCII), nv (name, VRAM base word),
- *  nc calls. A call is 9 bytes: F, X, Y, P0, P1, P2 (words). */
+ *  then nl words offset of the level blocks, fixed calls (BUFSET first); level block: nb, nv, nc, nb names
+ *  (length + PETSCII), nv (name, VRAM base word), nc calls, then the overlays (count; per overlay cell word,
+ *  viewing direction, 3 x (VRAM source word, buffer offset word, width, height)). A call is 9 bytes: F, X, Y, P0, P1, P2 (words). */
 export function levelTable(P, fixed, levels) {
   const out = [];
   const w = (v) => out.push(v & 255, (v >> 8) & 255);
@@ -225,6 +276,8 @@ export function levelTable(P, fixed, levels) {
     lv.bank1.forEach(nm);
     for (const [f, a] of lv.vrls) { nm(f); w(a); }
     lv.calls.forEach(call);
+    out.push(lv.ovs.length);                           // overlays: cell, viewing direction, 3 x (src, dst, w, h)
+    for (const e of lv.ovs) { w(e.cell); out.push(e.dir); for (const p of e.p) { w(p.src || 0); w(p.dst); out.push(p.w, p.h); } }
   });
   const load = P.project.tab;
   const end = load + out.length, vb = P.project.vrl_buf, ve = vb + P.project.vrl_max;

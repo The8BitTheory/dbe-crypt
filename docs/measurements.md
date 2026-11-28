@@ -29,3 +29,16 @@ object list in floating point make the rest. Comparison: Crawl 128 1.1 compiled,
 (~88 k cycles per key, dungeonboringengine docs/specs/P7-crawl.md 12.4).
 Not done yet (candidates, to be measured first): integer variables, compass only on a change of direction, HUD
 updates collected into one VCL list.
+
+## 2026-11-28, view buffer + overlay (branch view-buffer after 84d1728), bot walkthrough (187 keys)
+
+Blitz! improved runtime, VICE, per key. With VDCSYS the VCL time is part of "rest" (it no longer runs through the
+VDC-BASIC entry the profile breaks on).
+
+| Build | Turn total | Step total | Turn engine | Turn VCL | Turn rest | Turn rest after VCL |
+|---|---|---|---|---|---|---|
+| without VDCSYS | 273 536 | 577 681 | 19 393 | 72 384 | 181 758 | 95 603 |
+| with VDCSYS (blitzc 6fa00ac) | 269 613 (-1.4 %) | 561 913 (-2.7 %) | 19 461 | (in rest) | 250 152 | 91 565 |
+
+Compared with the version without buffer (turn 231 690, rest after VCL 55 732): the vertical blank wait, the VMC of
+the 56 x 76 buffer and the overlay check cost about 40 000 cycles per picture.

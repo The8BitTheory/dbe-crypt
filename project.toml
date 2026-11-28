@@ -20,7 +20,7 @@ blitz_runtime = "improved"  # fast math; the compiler fails if the program end p
 blitz_vdcsys  = true        # compiled build: VDC-BASIC commands as USR/SYS calls (blitzc --vdcsys, VDCSYS at $1300)
 
 # Sprite set numbers (SPRITESET X): monster type t (map event param) uses set t - 1. Two names may share a number
-# if no level loads both (crystal: caves, lever: crypt); the build assigns the sets per level by number.
+# if no level loads both; the build assigns the sets per level by number.
 [sets]
 skeleton = 0
 slime    = 1
@@ -30,19 +30,20 @@ demon    = 4
 key      = 5
 potion   = 6
 crystal  = 7
-lever    = 7
 
 # Items of the map content layer -> sprite set (ITEMSET)
 [items]
 "1" = "key"
 "2" = "potion"
 "3" = "crystal"
-"4" = "lever"
 
 [[level]]
 name    = "crypt"
 dir     = "levels/crypt"
-sprites = ["skeleton", "slime", "key", "potion", "lever"]
+sprites = ["skeleton", "slime", "key", "potion"]
+# overlays: the game copies an opaque patch (wall + decal, painted by mkart from art.toml wall.<art> against
+# wall.<base>) into the view buffer when the face is seen straight ahead at depth 1-3 (needs view_buffer)
+overlays = [{ name = "lever", cell = [6, 9], face = "S", art = "lever", base = "crypt" }]
 
 [[level]]
 name    = "caves"
@@ -52,5 +53,5 @@ sprites = ["spider", "wisp", "key", "potion", "crystal"]
 [[level]]
 name       = "shrine"
 dir        = "levels/shrine"
-sprites    = ["skeleton", "wisp", "demon", "potion"]
+sprites    = ["wisp", "demon", "potion"]
 background = "bg.toml"          # wallpaper (sky) for cells without ceiling and the far view

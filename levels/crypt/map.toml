@@ -2,14 +2,14 @@ format  = "dbemap"
 version = 1
 
 # Level 1: the Sunken Crypt (16 x 16).
-#   Start in the west corridor (1, 14) facing east. North of it the pillar hall (skeleton) with the floor LEVER
-#   (item 4) at the end of its alcove (6, 10). The lever opens the GATE (4, 1) of the ossuary (north-west, silver key, slime).
+#   Start in the west corridor (1, 14) facing east. North of it the pillar hall (skeleton) with the LEVER on the
+#   wall (6, 9) at the end of its alcove; it is used from (6, 10). The lever opens the GATE (4, 1) of the ossuary (north-west, silver key, slime).
 #   The key opens the LOCKED DOOR (12, 4) in front of the STAIRS DOWN (12, 3). Optional: the plain door (14, 10)
 #   leads to the guard room in the south-east (slime, potion).
 # Wall styles (walls.toml): 1 crypt, 2 door, 3 stairs down, 4 gate. Opened doors and the raised gate
 # become plain corridor (the door slides into the ceiling, as in EotB).
 # Tile order = tile index; crypt.bas uses the indices: 1 corridor, 2/3 door, 4 stairs, 5 gate, 7 locked door
-# 6 lever floor (solid, item 4 on it).
+# 6 lever wall (the lever itself is an overlay of the game).
 [map]
 name  = "crypt"
 start = [1, 14]
@@ -46,10 +46,9 @@ floor   = 1
 ceiling = 1
 flags   = ["solid", "blocksight", "occluding", "automap"]
 
-[tiles.lever]                   # floor with the lever item (4): solid, so the party stands in front of it
-floor   = 1
-ceiling = 1
-flags   = ["solid"]
+[tiles.lever]                   # wall with the lever: drawn by the game as an overlay patch (project.toml overlays)
+walls = 1
+flags = ["solid", "blocksight", "occluding", "automap"]
 
 [tiles.locked_ns]               # looks like a door, opens only with the key
 walls   = [2, 1, 2, 1]
@@ -66,7 +65,7 @@ flags   = ["solid", "blocksight", "occluding", "door", "automap"]
 "D" = "door_ns"
 "k" = { tile = "corridor", item = 1 }
 "p" = { tile = "corridor", item = 2 }
-"l" = { tile = "lever", item = 4 }
+"L" = "lever"
 
 [layers]
 tiles = """
@@ -79,8 +78,8 @@ tiles = """
 #.######.#.#.#.#
 #.#....#.....#.#
 #.#.##.#######.#
-#.#.####.......#
-#.#...l#.#####D#
+#.#.##L#.......#
+#.#....#.#####D#
 #.####.#.#...#.#
 #......#.#.#.#.#
 ####.###...#...#

@@ -22,6 +22,9 @@ front = { tile = "cave-5", nx = 1, ny = 1 }
 [wall.stairs_up]
 front = { tile = "cave-6", nx = 1, ny = 1 }
 
+[wall.lever]                        # crypt wall with a lever: source of the overlay patches (project.toml overlays)
+front = { tile = "walls-12", nx = 2, ny = 2, decal = "mechanics-6", decal_scale = 0.5 }
+
 [wall.gate]                         # iron bars in front of a niche (transparent between the bars)
 front = { tile = "cave-4", nx = 1, ny = 1 }
 
@@ -84,11 +87,11 @@ moon      = 13
 # ---------------------------------------------------------------- sprites: 4 phases = idle, idle 2, attack, hurt
 [sprite.skeleton]
 tiles = ["monsters2-72", "monsters2-73", "monsters2-74", "monsters2-75"]
-scale = 4
+scale = 3                           # 3 instead of 4: VRAM for the view buffer
 
 [sprite.slime]
 tiles = ["monsters2-0", "monsters2-1", "monsters2-2", "monsters2-3"]
-scale = 4
+scale = 3
 
 [sprite.spider]
 tiles = ["monsters-8", "monsters-9", "monsters-10", "monsters-11"]
@@ -101,7 +104,7 @@ lift  = 4                           # floats: foot point below the picture
 
 [sprite.demon]
 tiles = ["monsters-4", "monsters-5", "monsters-6", "monsters-7"]
-scale = 5
+scale = 4
 
 # items (one phase; ITEMPH animates all items together, so items do not animate)
 [sprite.key]
@@ -116,6 +119,4 @@ scale = 2
 tiles = ["trinkets-6"]
 scale = 2
 
-[sprite.lever]                      # floor lever (an item that is used, not picked up); a wall style would cost 3.9 KB
-tiles = ["mechanics-6"]
-scale = 3
+

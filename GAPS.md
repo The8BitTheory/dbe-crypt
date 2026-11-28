@@ -83,3 +83,15 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     (crypt) share set 7; the build assigns sets per level by number.
 29. **Z64K renders not every frame in warp mode**: before its frame dump the game waits 25 VDC frames (vblank bit);
     2 were not always enough.
+30. **No double buffer in the engine setup**: VIEW + VCL write into the visible screen; for ~3 frames one sees the far
+    parts before the near walls (flicker, "behind the walls"). Fix in the project: the view goes into an
+    off-screen buffer in VRAM (geometry stride = VW, 4256 bytes) and one VMC copies it in the vertical blank. Costs
+    4.3 KB of the pool per level (paid with: no crystal walls, monsters scale 3, demon scale 4, no skeleton in
+    the shrine) and ~40 000 cycles per picture.
+31. **No wall decals in DBE**: the lever on the wall is an overlay of the game: mkart paints wall + decal, the build
+    cuts the differing rectangle of the straight-ahead fronts (depth 1-3) into opaque patches, the game copies the
+    visible one into the buffer before the screen copy. Only straight ahead (s = 0); an engine feature would need
+    more than the 282 bytes reserve of the lib.
+32. **Non-occluding flags on opaque tiles draw hidden things**: the gate tile lacked , so monsters behind
+    the closed bars were drawn (and visible while the picture was built). dbemap could warn when all face images of a
+    tile are occluding but the tile flag is missing.

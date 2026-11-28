@@ -8,7 +8,7 @@
 #
 # Screen (tools/mkhud.js): one bitmap+attribute mode, 3D view chunky (bitmap $0F), HUD optically 320 x 240 (bitmap BM), view x 2-113 y 2-77, cards right, log below the view.
 # Tile indices are the same in every level map: 0 wall, 1 corridor, 2/3 door, 4 stairs down, 5 gate, 6 lever,
-# 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal, 4 lever (used in front, not taken). Monster types (event param):
+# 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal. Tile 6 = lever wall (overlay). Monster types (event param):
 # 1 skeleton, 2 slime, 3 spider, 4 wisp, 5 demon (sprite set = type - 1).
 # lines start at 4: blitzc --vdcsys puts its init line (BLOAD"VDCSYS":SYS4864) between the REM line 0 and line 4.
 # VB (VCL address of the VIEW list buffer) is the first variable; its value comes from levels.tab.
@@ -38,6 +38,7 @@
 270 next
 # tables: directions, monster types (name, hp, damage low, damage span)
 300 dim dx(3),dy(3),mt(7),mc(7),mh(7),ma(7),tn$(5),th(5),tl(5),tr(5),hp(1),hm(1),nm$(1),hf(1)
+305 dim oc(3),od(3),os(3,3),ot(3,3),ow(3,3),oe(3,3)
 310 restore 330:for i=0 to 3:read dx(i),dy(i):next
 320 for i=1 to 5:read tn$(i),th(i),tl(i),tr(i):next
 330 data 0,-1, 1,0, 0,1, -1,0
@@ -99,8 +100,20 @@
 3080 for i=0 to 7:if mh(i)>0 then ma(i)=tc and 1
 3090 next
 3095 hh=int(pc/256):poke 3056,pc-256*hh:poke 3057,hh:poke 3058,dr:poke 3059,lv:poke 3060,hp(0):poke 3061,hp(1):poke 3062,mp:poke 3063,po:return
-# off-screen view buffer -> screen in one block copy, started at the beginning of the vertical blank
-3200 bank 15:wait 54784,32,32:wait 54784,32:bank 0:vmc ob,vd,vw,vh,80:return
+# off-screen view buffer -> screen in one block copy, started at the beginning of the vertical blank;
+# before that the overlays (wall decals such as the lever) are copied into the buffer
+3200 if no then gosub 3300
+3210 bank 15:wait 54784,32,32:wait 54784,32:bank 0:vmc ob,vd,vw,vh,80:return
+# overlay i is drawn when its face is seen straight ahead at depth 1-3 and no wall or monster is in between
+3300 for i=0 to no-1:if od(i)<>dr then 3340
+3310 c=pc:for d=1 to 3:c=c+dx(dr)+w*dy(dr):if c=oc(i) then gosub 3350:d=3:goto 3330
+3315 for j=0 to 7:if mh(j)>0 and mc(j)=c then d=3
+3320 next:p0=c:gosub 9600:if fl and 1 then d=3
+3330 next
+3340 next:return
+3350 if ow(i,d) then gosub 3360
+3355 return
+3360 vmc os(i,d),ob+ot(i,d),ow(i,d),oe(i,d),vw:return
 # monsters: adjacent -> attack, within 5 -> step towards the party
 3500 px=pc-w*int(pc/w):py=int(pc/w)
 3510 for i=0 to 7:if mh(i)<=0 then 3590
@@ -146,7 +159,7 @@
 4310 if ct=2 or ct=3 then x=1:gosub 9700:t$="the door opens.":tu=1:goto 6000
 4320 if ct=7 and ky=0 then t$="it is locked.":goto 6000
 4330 if ct=7 then ky=ky-1:gosub 5200:x=1:gosub 9700:t$="the key turns.":tu=1:goto 6000
-4340 if fi=4 then gosub 4700:tu=1:return
+4340 if ct=6 then gosub 4700:tu=1:return
 4350 if ct=8 and cr=0 then t$="a crystal socket.":goto 6000
 4360 if ct=8 then x=1:gosub 9700:t$="the shrine opens!":tu=1:goto 6000
 4370 if ct=4 then 4400
@@ -161,7 +174,7 @@
 4530 po=po-1:hp(k)=hp(k)+12:if hp(k)>hm(k) then hp(k)=hm(k)
 4540 t$=nm$(k)+" drinks.":gosub 6000:gosub 5000:gosub 5200:tu=1:return
 # pick up the item in the party's cell
-4600 p0=pc:gosub 9600:it=y and 63:if it=0 or it=4 then return
+4600 p0=pc:gosub 9600:it=y and 63:if it=0 then return
 4610 p0=pc:x=y and 192:gosub 9800
 4620 if it=1 then ky=ky+1:t$="found a key."
 4630 if it=2 then po=po+1:t$="found a potion."
@@ -227,11 +240,14 @@
 7040 if ds<>0 then 9100
 7050 for i=1 to nc:gosub 7200:gosub 9500:if a<>0 then 9100
 7060 next:w=x:h=y:pc=peek(3072)+256*peek(3073):dr=peek(3074)
+7065 no=peek(tp):tp=tp+1:for i=0 to no-1:oc(i)=peek(tp)+256*peek(tp+1):od(i)=peek(tp+2):tp=tp+3:gosub 7180:next
 7070 for i=0 to 7:mh(i)=0:next:n=0:bank 1
 7080 ne=peek(16390)+256*peek(16391):eo=16384+peek(16402)+256*peek(16403)
 7090 for i=0 to ne-1:a=eo+4*i:if peek(a+2)=1 and n<8 then gosub 7150
 7100 next:bank 0:return
 7150 mc(n)=peek(a)+256*peek(a+1):mt(n)=peek(a+3):mh(n)=th(mt(n)):ma(n)=0:n=n+1:return
+# overlay i, depth 1-3: VRAM source, buffer offset, width, height
+7180 for d=1 to 3:os(i,d)=peek(tp)+256*peek(tp+1):ot(i,d)=peek(tp+2)+256*peek(tp+3):ow(i,d)=peek(tp+4):oe(i,d)=peek(tp+5):tp=tp+6:next:return
 # one setter call (9 bytes at tp) -> f, x, y, p0, p1, p2
 7200 f=peek(tp):x=peek(tp+1):y=peek(tp+2):p0=peek(tp+3)+256*peek(tp+4):p1=peek(tp+5)+256*peek(tp+6)
 7210 p2=peek(tp+7)+256*peek(tp+8):tp=tp+9:return

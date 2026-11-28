@@ -78,7 +78,7 @@ tiles = """
 ################
 """
 
-# monsters: 1 skeleton, 4 wisp, 5 demon
+# monsters: 4 wisp, 5 demon
 [[events]]
 at    = [3, 4]
 type  = "enemy"
@@ -89,10 +89,10 @@ at    = [12, 11]
 type  = "enemy"
 param = 4
 
-[[events]]
+[[events]]                      # was a skeleton (VRAM for the view buffer)
 at    = [12, 4]
 type  = "enemy"
-param = 1
+param = 4
 
 [[events]]
 at    = [7, 5]
