@@ -46,6 +46,7 @@ export function screenPng(vram, Z = 2, D = 46335, A = 0) {
 const { lib } = await import('./dbe.js');
 const Mp = await lib('core/map.js');
 const PRJ = (await lib('core/io/toml.js')).parseToml(readFileSync(join(ROOT, 'project.toml')));
+if (process.env.CRYPT_LEVELS) PRJ.level = PRJ.level.filter((l) => process.env.CRYPT_LEVELS.split(',').includes(l.name));   // build.js experiments
 const MAPS = PRJ.level.map((l) => { const p = join(ROOT, l.dir, 'map.toml'); return Mp.loadsToml(readFileSync(p), p); });
 const DOORS = [2, 3, 7, 8];
 

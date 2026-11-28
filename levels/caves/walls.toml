@@ -1,4 +1,4 @@
-# Level 2, crystal caves. Wall styles: 1 cave, 2 crystal, 3 door (locked vault door), 4 stairs down
+# Level 2, crystal caves. Wall styles: 1 cave, 2 door (locked vault door), 3 stairs down (crystal walls dropped for the view buffer)
 format  = "dbetex"
 version = 1
 
@@ -16,10 +16,6 @@ fill_rows  = true
 [[style]]
 name = "cave"
 png  = "../../build/art/wall_cave.png"
-
-[[style]]
-name = "crystal"
-png  = "../../build/art/wall_crystal.png"
 
 [[style]]
 name = "crypt_door"

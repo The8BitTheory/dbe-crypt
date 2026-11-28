@@ -40,11 +40,11 @@ flags   = ["solid", "blocksight", "occluding", "door", "automap"]
 walls = 3
 flags = ["solid", "blocksight", "occluding", "automap"]
 
-[tiles.gate_we]
+[tiles.gate_we]                 # opaque bars: nothing behind them is drawn while closed
 walls   = [1, 4, 1, 4]
 floor   = 1
 ceiling = 1
-flags   = ["solid", "content", "automap"]
+flags   = ["solid", "blocksight", "occluding", "automap"]
 
 [tiles.lever]                   # floor with the lever item (4): solid, so the party stands in front of it
 floor   = 1

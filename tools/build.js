@@ -56,7 +56,9 @@ function buildGeom(P, log) {
   const res = G.generate(conf, conf.name);
   for (const [rel, data] of Object.entries(res.files)) wr(join(outdir, rel), data);
   log(`geometry ${conf.name}: ${res.geo.elements.length} elements -> ${relative(ROOT, outdir)}`);
-  return { json: join(outdir, `${conf.name}.geom.json`), dvg: join(outdir, `${conf.name}.dvg`), name: conf.name };
+  const gj = JSON.parse(readFileSync(join(outdir, `${conf.name}.geom.json`), "utf8"));
+  return { json: join(outdir, `${conf.name}.geom.json`), dvg: join(outdir, `${conf.name}.dvg`), name: conf.name,
+    vw: gj.viewport.width_px / 2, vh: gj.viewport.height, stride: gj.viewport.stride };
 }
 
 function buildTex(path, outdir, log, warn) {
@@ -203,8 +205,9 @@ function buildLevel(P, li, lv, geom, poolStart, log, warn) {
 // ------------------------------------------------------------------ BASIC
 
 /** Level table levels.tab (bank 0 at P.project.tab, read by crypt.bas with PEEK; replaces DATA lines, which cost
- *  2 KB in the compiled program). Layout: nl, font base (word), HUD rows, number of fixed calls, VIEW buffer start
- *  (word, VCL address VB), nl words offset of the level blocks, fixed calls (BUFSET first); level block: nb, nv, nc, nb names (length + PETSCII), nv (name, VRAM base word),
+ *  2 KB in the compiled program). Layout: nl, font base (word), HUD rows, number of fixed calls, VIEW list buffer
+ *  start (word, VCL address VB), off-screen view buffer (word, 0 = none), VW, VH, screen address of the view (word);
+ *  then nl words offset of the level blocks, fixed calls (BUFSET first); level block: nb, nv, nc, nb names (length + PETSCII), nv (name, VRAM base word),
  *  nc calls. A call is 9 bytes: F, X, Y, P0, P1, P2 (words). */
 export function levelTable(P, fixed, levels) {
   const out = [];
@@ -212,6 +215,7 @@ export function levelTable(P, fixed, levels) {
   const nm = (s) => { out.push(s.length); for (const ch of s.toUpperCase()) out.push(ch.charCodeAt(0)); };
   const call = (c) => { out.push(c[0], c[1], c[2]); w(c[3]); w(c[4]); w(c[5]); };
   out.push(levels.length); w(fixed.font_base); out.push(fixed.hud_rows, fixed.calls.length); w(P.project.buffer[0]);
+  w(fixed.ob); out.push(fixed.vw, fixed.vh); w(fixed.dest);            // off-screen view buffer (0 = none), its size, screen address
   const ofs = out.length;
   levels.forEach(() => w(0));
   fixed.calls.forEach(call);
@@ -346,13 +350,17 @@ export function build({ disk = true, blitz = false, doBudget = false, quiet = fa
   for (const [n, f] of Object.entries(H.files)) wr(join(F, n), f);
   wr(join(GEN, 'hud.png'), H.preview);
   wr(join(F, 'view.dvg'), rd(geom.dvg));
-  const poolStart = P.project.pool[0] + H.font_bytes;
+  // off-screen view buffer (VW x VH bytes, stride must equal VW) right after font and stash
+  const ob = P.project.view_buffer ? P.project.pool[0] + H.font_bytes : 0;
+  if (P.project.view_buffer && geom.stride !== geom.vw) throw new BuildError(`view_buffer needs stride = ${geom.vw} in the geometry (is ${geom.stride})`);
+  const poolStart = P.project.pool[0] + H.font_bytes + (P.project.view_buffer ? geom.vw * geom.vh : 0);
   const fixed = {
-    font_base: P.project.pool[0], hud_rows: H.rows, files: { ...H.files, 'view.dvg': rd(geom.dvg) },
+    font_base: P.project.pool[0], hud_rows: H.rows, ob, vw: geom.vw, vh: geom.vh, dest: P.project.view_dest ?? 161, files: { ...H.files, 'view.dvg': rd(geom.dvg) },
     calls: [[15, 1, 0, P.project.buffer[0], P.project.buffer[1], 0],
       [11, 0, 0, P.project.pool[0], P.project.pool[1], 0], [12, 0, 0, ADDR.dvg, 65535, 0],
       ...Object.entries(P.items).map(([it, n]) => [10, +it, P.sets[n] + 1, 0, 0, 0])],
   };
+  if (process.env.CRYPT_LEVELS) P.level = P.level.filter((l) => process.env.CRYPT_LEVELS.split(',').includes(l.name));   // experiments
   const levels = P.level.map((lv, i) => buildLevel(P, i + 1, lv, geom, poolStart, log, warn));
   log(`(intended: ${quietW['without image']} empty images, ${quietW['derived from depth']} derived sprite depths)`);
   const layout = { pool: P.project.pool, font: [P.project.pool[0], H.font_bytes], levels: levels.map((l) => ({ name: l.name, pool_end: l.pool_end, vrls: l.vrls, calls: l.calls, map: l.map })) };

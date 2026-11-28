@@ -29,11 +29,12 @@
 # fixed part: level table, HUD picture, font + icon stash, geometry, buffer, pool, items
 200 bload"levels.tab",b0,u8:if ds<>0 then 9100
 205 ta=50176:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1024:vb=peek(ta+5)+256*peek(ta+6):bm=46335
+206 ob=peek(ta+7)+256*peek(ta+8):vw=peek(ta+9):vh=peek(ta+10):vd=peek(ta+11)+256*peek(ta+12):oh=int(ob/256):ol=ob-256*oh
 210 bload"huda.vrl",b0,u8:rxv 36869,0:bload"hudb.vrl",b0,u8:rxv 36869,bm
 220 bload"font.vrl",b0,u8:rxv 36869,fb
 230 bload"view.dvg",b1,u8:if ds<>0 then 9100
 240 vcs fb,2,8
-260 n=peek(ta+4):tp=ta+7+2*nl:for i=1 to n:gosub 7200:gosub 9500:if a<>0 then 9100
+260 n=peek(ta+4):tp=ta+13+2*nl:for i=1 to n:gosub 7200:gosub 9500:if a<>0 then 9100
 270 next
 # tables: directions, monster types (name, hp, damage low, damage span)
 300 dim dx(3),dy(3),mt(7),mc(7),mh(7),ma(7),tn$(5),th(5),tl(5),tr(5),hp(1),hm(1),nm$(1),hf(1)
@@ -83,20 +84,23 @@
 2530 if hp(0)<=0 and hp(1)<=0 then 8000
 2540 if wn then 8500
 2550 gosub 3000:goto 2000
-# picture: object list, VIEW, VCL, compass; state probe $0BF0-$0BF7 for tools/vice_play.js --bot
+# picture: object list, VIEW (into the off-screen buffer OB if there is one), VCL, copy, compass; state probe $0BF0-$0BF7 for tools/vice_play.js --bot
 # (party cell lo/hi, direction, level, HP Bram, HP Odo, MP, potions); $0BF8/9 DS/A at a load error,
 # $0BFA result (1 victory, 2 defeat)
 3000 n=0:for i=0 to 7:if mh(i)<=0 then 3020
 3010 b=3153+6*n:t=mc(i):hh=int(t/256):poke b,t-256*hh:poke b+1,hh:poke b+2,mt(i)-1:poke b+3,255:poke b+4,ma(i):poke b+5,4:n=n+1
 3020 next:poke 3152,n
 3030 if fs then fast
-3040 poke 3072,0:poke 3073,0:sys 3331,4,0,0:rreg a,x,y
+3040 poke 3072,ol:poke 3073,oh:sys 3331,4,0,0:rreg a,x,y
 3050 vcl vb
+3055 if ob then gosub 3200
 3060 if fs then slow
 3070 vmp bm+13180,mid$("nesw",dr+1,1)
 3080 for i=0 to 7:if mh(i)>0 then ma(i)=tc and 1
 3090 next
 3095 hh=int(pc/256):poke 3056,pc-256*hh:poke 3057,hh:poke 3058,dr:poke 3059,lv:poke 3060,hp(0):poke 3061,hp(1):poke 3062,mp:poke 3063,po:return
+# off-screen view buffer -> screen in one block copy, started at the beginning of the vertical blank
+3200 bank 15:wait 54784,32,32:wait 54784,32:bank 0:vmc ob,vd,vw,vh,80:return
 # monsters: adjacent -> attack, within 5 -> step towards the party
 3500 px=pc-w*int(pc/w):py=int(pc/w)
 3510 for i=0 to 7:if mh(i)<=0 then 3590
@@ -217,7 +221,7 @@
 6010 vmf bm+18242,0,54,8,80
 6020 vmp bm+18242,left$(t$,27):return
 # load level lv (block in levels.tab): files to bank 1, VRL chunks into VRAM, setter calls, monsters from the DMP
-7000 tp=ta+peek(ta+5+2*lv)+256*peek(ta+6+2*lv):nb=peek(tp):nv=peek(tp+1):nc=peek(tp+2):tp=tp+3
+7000 tp=ta+peek(ta+11+2*lv)+256*peek(ta+12+2*lv):nb=peek(tp):nv=peek(tp+1):nc=peek(tp+2):tp=tp+3
 7020 for i=1 to nb:gosub 7250:bload(f$),b1,u8:next
 7030 for i=1 to nv:gosub 7250:v=peek(tp)+256*peek(tp+1):tp=tp+2:bload(f$),b0,u8:rxv 36869,v:next
 7040 if ds<>0 then 9100

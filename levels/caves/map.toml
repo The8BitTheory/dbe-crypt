@@ -5,7 +5,7 @@ version = 1
 #   West: start (1, 1) facing south, spiders, the vault KEY (5, 5), a potion (3, 9) and the TELEPORT pad (1, 14).
 #   East: the pad (9, 14) brings the party over, wisps patrol; the LOCKED vault door (13, 8) hides the BLUE
 #   CRYSTAL (11, 9) and the STAIRS DOWN (14, 10). A potion waits in the dead end (13, 14).
-# Wall styles: 1 cave, 2 crystal, 3 door, 4 stairs down. Tile indices follow the game convention (crypt.bas):
+# Wall styles: 1 cave, 2 door, 3 stairs down. Tile indices follow the game convention (crypt.bas):
 # 0 wall, 1 corridor, 2/3 door, 4 stairs, 5 gate, 6 lever, 7 locked door, 8 shrine door; unused roles are plain
 # walls so that the indices stay the same in every map. 9 = crystal wall.
 [map]
@@ -23,19 +23,19 @@ floor   = 1
 ceiling = 1
 
 [tiles.door_ns]
-walls   = [3, 1, 3, 1]
+walls   = [2, 1, 2, 1]
 floor   = 1
 ceiling = 1
 flags   = ["solid", "blocksight", "occluding", "door", "automap"]
 
 [tiles.door_we]
-walls   = [1, 3, 1, 3]
+walls   = [1, 2, 1, 2]
 floor   = 1
 ceiling = 1
 flags   = ["solid", "blocksight", "occluding", "door", "automap"]
 
 [tiles.stairs]
-walls = 4
+walls = 3
 flags = ["solid", "blocksight", "occluding", "automap"]
 
 [tiles.unused_gate]
@@ -47,7 +47,7 @@ walls = 1
 flags = ["solid", "blocksight", "occluding", "automap"]
 
 [tiles.locked_ns]
-walls   = [3, 1, 3, 1]
+walls   = [2, 1, 2, 1]
 floor   = 1
 ceiling = 1
 flags   = ["solid", "blocksight", "occluding", "door", "automap"]
@@ -56,8 +56,8 @@ flags   = ["solid", "blocksight", "occluding", "door", "automap"]
 walls = 1
 flags = ["solid", "blocksight", "occluding", "automap"]
 
-[tiles.crystal]
-walls = 2
+[tiles.crystal]                 # crystal seam: plain cave wall since the view buffer needs the VRAM
+walls = 1
 flags = ["solid", "blocksight", "occluding", "automap"]
 
 [legend]
