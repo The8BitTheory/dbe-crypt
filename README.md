@@ -3,7 +3,7 @@
 An Eye-of-the-Beholder-like demo for the Commodore 128 (80 columns, VDC with 64 KB VRAM) on the
 [Dungeon Boring Engine](../dungeonboringengine) 0.2 and VDC-BASIC v3. Built to find out what tooling the suite still
 lacks: see [GAPS.md](GAPS.md). Graphics: Dungeon Crawler Limited Jam 2025 asset pack by captaincoder (CC0,
-`art/pack/LICENSE`); font from Crawl 128 (MIT).
+`art/pack/LICENSE`); font from Crawl 128 (MIT, `art/font.bmp`). Own code and data: Unlicense (`LICENSE`).
 
 ## Play
 
