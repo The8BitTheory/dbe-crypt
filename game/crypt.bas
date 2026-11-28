@@ -6,7 +6,7 @@
 # Rules for Blitz! (blitzprep.py): no VDC-BASIC instruction directly after THEN/ELSE, no variables Q0-Q9.
 # Reserved names to avoid: ST, TI, DS, ER, EL and anything starting with a keyword.
 #
-# Screen (tools/mkhud.js): chunky 160 x 120 at VRAM 0, view x 2-113 y 2-77, cards right, log below the view.
+# Screen (tools/mkhud.js): chunky 160 x 100 at VRAM 0, view x 2-113 y 2-77, cards right, log below the view.
 # Tile indices are the same in every level map: 0 wall, 1 corridor, 2/3 door, 4 stairs down, 5 gate, 6 lever,
 # 7 locked door (key), 8 shrine door (crystal). Items: 1 key, 2 potion, 3 crystal. Monster types (event param):
 # 1 skeleton, 2 slime, 3 spider, 4 wisp, 5 demon (sprite set = type - 1).
@@ -18,17 +18,16 @@
 10 print"crystal crypt ...":bank 0
 20 bload"dbe0.2.stub",b0,u8:bload"dbe0.2.lib",b1,u8:if ds<>0 then 9100
 30 sys 3328:rreg a,x,y:if a<>0 or x<>3 then 9100
-# chunky mode 160 x 120 as in the DBE demo, VRAM cleared first
+# chunky mode 160 x 100 (register 6 = 100 rows of 2 raster lines, vertical sync at row 128), VRAM cleared first
 100 rgo 28,24
 110 vmf 0,0,65535:vmw 65535,0
 # display start 46335 ($B4FF, bitmap) and attributes 0 via RGW: DISP/ATTR of VDC-BASIC do not take effect in Z64K
 120 rgw 12,180:rgw 13,255:rgw 20,0:rgw 21,0
-130 rgw 0,127:rgw 4,159:rgw 6,120:rgw 7,133:rgw 9,1
+130 rgw 0,127:rgw 4,159:rgw 6,100:rgw 7,128:rgw 9,1
 140 rgo 25,128
 150 rgw 36,0:rgw dec("1a"),dec("ff")
-# bitmap $0F for all 120 character rows (160 bytes each): 19200 bytes from 46335 up to $FFFE. The DBE demo fills
-# only 16000 (100 rows); rows 100-119 then show the left colour of every attribute byte twice.
-160 vmf 46335,15,19200
+# bitmap $0F for the 100 character rows (160 bytes each)
+160 vmf 46335,15,16000
 # fixed part: level table, HUD picture, font + icon stash, geometry, buffer, pool, items
 200 bload"levels.tab",b0,u8:if ds<>0 then 9100
 205 ta=35840:nl=peek(ta):fb=peek(ta+1)+256*peek(ta+2):hr=peek(ta+3):sa=fb+1728:vb=peek(ta+5)+256*peek(ta+6)
@@ -200,18 +199,18 @@
 5140 vmf a,34,2,24-f,80:return
 5150 vmf a+(24-f)*80,51,2,f,80:return
 # inventory icons and potion count
-5200 a=89*80+60:if ky then gosub 5250
+5200 a=87*80+60:if ky then gosub 5250
 5210 if ky=0 then gosub 5260
-5220 a=89*80+67:if cr then gosub 5270
-5230 a=89*80+73:vmc sa+144,a,6,12,80:vmp 103*80+74,mid$(str$(po),2,1)
+5220 a=87*80+66:if cr then gosub 5270
+5230 a=87*80+73:vmc sa+144,a,6,12,80:vmp 81*80+76,mid$(str$(po),2,1)
 5240 return
 5250 vmc sa,a,6,12,80:return
 5260 vmf a,0,6,12,80:return
 5270 vmc sa+72,a,6,12,80:return
-# log: scroll 6 rows up, print t$ in the last line (18 characters)
-6000 vmc 87*80+2,81*80+2,54,30,80,80
-6010 vmf 111*80+2,0,54,6,80
-6020 vmp 111*80+2,left$(t$,18):return
+# log (3 lines): scroll 6 rows up, print t$ in the last line (18 characters)
+6000 vmc 87*80+2,81*80+2,54,12,80,80
+6010 vmf 93*80+2,0,54,6,80
+6020 vmp 93*80+2,left$(t$,18):return
 # load level lv (block in levels.tab): files to bank 1, VRL chunks into VRAM, setter calls, monsters from the DMP
 7000 tp=ta+peek(ta+5+2*lv)+256*peek(ta+6+2*lv):nb=peek(tp):nv=peek(tp+1):nc=peek(tp+2):tp=tp+3
 7020 for i=1 to nb:gosub 7250:bload(f$),b1,u8:next

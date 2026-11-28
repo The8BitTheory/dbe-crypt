@@ -1,14 +1,14 @@
-// HUD and font. The chunky screen of the DBE demo setup is 160 x 120 (80 bytes x 120 rows of attributes, register
-// 6 = 120), so the HUD is one picture of 9600 bytes, packed as VRL and unpacked to VRAM 0 once. The font (Crawl 128
-// font.bmp, 6 x 6, 96 glyphs from the space) and the icon stash go to the start of the VRAM pool (font.vrl).
+// HUD and font. The chunky screen is 160 x 100 (80 bytes x 100 rows of attributes, register 6 = 100), so the HUD is
+// one picture of 8000 bytes, packed as VRL and unpacked to VRAM 0 once. The font (Crawl 128 font.bmp, 6 x 6, 96
+// glyphs from the space) and the icon stash go to the start of the VRAM pool (font.vrl).
 //
 // Screen layout (pixels; byte = x / 2; address = y * 80 + x / 2). crypt.bas uses the same numbers.
 //   view        x 2-113, y 2-77 (geometry origin 161)
 //   cards       k = 0, 1: inner x 118-157, y 2+38k - 37+38k; portrait 24 x 24 at (120, 4+38k);
 //               HP bar x 146-149, MP bar x 152-155 (mage only), y 4+38k - 27+38k; name at (120, 30+38k)
-//   side box    inner x 118-157, y 79-117: compass at (120, 81), icons key (120, 89), crystal (134, 89),
-//               potion (146, 89), potion count at (148, 103)
-//   log         inner x 2-113, y 81-116: 6 lines at y 81 + 6i, 18 characters from x 4
+//   side box    inner x 118-157, y 79-98: compass at (120, 81), potion count at (152, 81); icons key (120, 87),
+//               crystal (132, 87), potion (146, 87)
+//   log         inner x 2-113, y 81-98: 3 lines at y 81, 87, 93, 18 characters from x 4
 //   stash       in the pool right after the 96 glyphs (FONT + 1728): key, crystal, potion (6 bytes x 12 rows each,
 //               packed), dead portrait (12 bytes x 24 rows) -> offsets 0, 72, 144, 216
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const { decodeImage } = await lib('core/io/image.js');
 const VRL = await lib('core/vrl.js');
 const { encodePng } = await lib('core/io/png.js');
 
-const W = 160, H = 120;
+const W = 160, H = 100;
 
 function screen() {
   const px = Array.from({ length: H }, () => new Array(W).fill(0));
@@ -46,8 +46,8 @@ function screen() {
   rect(152, 42, 155, 65, 2);                                       // MP bar background (mage)
   put(tile('portraits-8'), 120, 4, 2);
   put(tile('portraits-13'), 120, 42, 2);
-  bevel(2, 81, 113, 116);
-  bevel(118, 79, 157, 117);
+  bevel(2, 81, 113, 98);
+  bevel(118, 79, 157, 98);
   return px;
 }
 

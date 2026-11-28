@@ -38,7 +38,7 @@ node tools/vice_play.js --bot levels/walkthrough.json --disk build/crypt-blitz.d
 tools/z64k_visual.py                    # checkpoints every 25 keys + end; diffs in build/z64k/visual/
 ```
 
-Needs java 21, Xvfb, `~/.local/share/z64k/Z64K.jar` and vdc-basic `test/z64k.py`. Result 2026-11-28: 9 of 9
+Needs java 21, Xvfb, `~/.local/share/z64k/Z64K.jar` and vdc-basic `test/z64k.py`. Result 2026-11-28 (160 x 100 screen): 9 of 9
 checkpoints of the walkthrough pixel-identical, victory (exit code 101).
 
 Needs `~/git/dungeonboringengine` (DBE_DIR), `~/git/vdc-basic` (VDCBASIC_DIR), the Blitz! compiler

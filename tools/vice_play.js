@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Plays build/crypt.d81 (or --disk) in x128 with a key sequence and writes a picture of the screen (from the VRAM
-// dump: chunky 160 x 120 at VRAM 0) at every prompt. Event-driven (DBE test library test/lib/vice.js): breakpoints on
+// dump: chunky 160 x 100 at VRAM 0) at every prompt. Event-driven (DBE test library test/lib/vice.js): breakpoints on
 // GETIN ($FFE4; prompt = empty key buffer and crypt.bas marker $0BFF = 1 or 2), on the BASIC error vector and on CHRIN
 // (direct mode after the end); the timeout is only a guard.
 // Usage: node tools/vice_play.js KEYS [--disk D81] [--shots DIR] [--port N] [--timeout S] [--cycles]
@@ -33,7 +33,7 @@ const port = await vs.choosePort(arg('--port', null) ? parseInt(arg('--port'), 1
  *  nibble), bitmap byte of the first raster line of the character row at D + y * 160 + x / 2 (bit 1 = fg); left chunky
  *  pixel = bits 7-4, right = bits 3-0 (all four bits equal in this mode). D, A: registers 12/13 and 20/21. */
 export function screenPng(vram, Z = 3, D = 46335, A = 0) {
-  const W = 160, H = 120, img = { width: W * Z, height: H * Z, rgba: new Uint8Array(W * H * Z * Z * 4) };
+  const W = 160, H = 100, img = { width: W * Z, height: H * Z, rgba: new Uint8Array(W * H * Z * Z * 4) };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const b = vram[(A + y * 80 + (x >> 1)) & 0xFFFF], bm = vram[(D + y * 160 + (x >> 1)) & 0xFFFF];
     const fg = bm & (x & 1 ? 0x01 : 0x10);

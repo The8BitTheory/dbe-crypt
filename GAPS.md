@@ -38,8 +38,9 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     rows below the picture to be lifted. Images above the window top only warn.
 18. **Tile indices are per map**, but game logic needs stable roles (door, lever, stairs ...). Every map repeats the
     same tile order with placeholder tiles. A shared tile table (or named roles in the DMP) is missing.
-19. **The chunky screen of the DBE setup is 160 x 120** (register 6 = 120), not 160 x 100 as the demo comments
-    suggest; rows 100-119 are visible. Not documented.
+19. **The chunky setup of the DBE demo shows 120 rows** (register 6 = 120, sync 133) while its bitmap covers 100;
+    nothing documents which is meant. Crystal Crypt uses 100 rows (register 6 = 100, register 7 = 128 as in
+    VDC-BASIC chapter 10, bitmap 16000 bytes). A shared, documented screen setup for DBE games is missing.
 20. **No game-side test harness.** DBE's VICE tests are tied to the demo. This project needed: a play harness with
     key injection, VRAM screenshots, error/BRK/direct-mode detection (`tools/vice_play.js`), a state probe in the
     game, a route planner and a walkthrough bot. The BASIC error vector must be read after boot, CHRIN is also
@@ -63,9 +64,9 @@ As of 2026-11-28. The demo is playable: 3 levels, interpreted and compiled, walk
     room for the init line after line 0. Wired up (`blitz_vdcsys`, `CRYPT_VDCSYS=0/1`); the build stops at
     `line 110: VMW is not supported` until the converter supports these commands or falls back to `::` for them.
 26. **VICE is not good enough for visual checks of the VDC, and VRAM renders hide display errors.** Two display
-    bugs were invisible in the VRAM-based pictures: (a) the DBE demo setup fills the bitmap with $0F for 100
-    character rows only (`vmf 46335,15,16000`), but the screen shows 120 rows; rows 100-119 then show the left colour
-    of each attribute byte twice (garbled log text; the DBE demo has the same setup); (b) `DISP`/`ATTR` of VDC-BASIC
+    bugs were invisible in the VRAM-based pictures: (a) with the 120-row setup of the DBE demo the bitmap ($0F)
+    covers only 100 rows; rows 100-119 show the left colour of each attribute byte twice (garbled log text; fixed by
+    using 100 rows only); (b) `DISP`/`ATTR` of VDC-BASIC
     do not take effect in Z64K (attribute start stays $0800; `RGW 12/13/20/21` works; the DBE demo uses DISP/ATTR
     too). To be checked in VDC-BASIC/Z64K. Z64K has no monitor and its `-exitscreenshot` only saves the VIC-II screen
     of the C128: `tools/z64k/Z64KShot.java` dumps the VDC frame (MOS8563.pixels, 1024 x 320 RGBI indices) and the
